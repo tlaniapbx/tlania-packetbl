@@ -35,6 +35,13 @@ out=$(run 2001:db8::7 3 https://rbl.example.org/)
 [ $? -eq 0 ] && echo "$out" | grep -qx 'ip=2001:db8::7' && echo "$out" | grep -qx 'https://rbl.example.org/report/' \
     && ok 'IPv6 report and url parameter' || ko 'IPv6 report and url parameter'
 
+for priv in 10.1.2.3 172.16.0.1 172.31.255.255 192.168.1.1 127.0.0.1 169.254.1.1 100.64.0.1 0.0.0.0 ::1 :: fe80::1 FE80::abcd fd00::1 fc00::2; do
+    out=$(run "$priv" 5)
+    [ $? -eq 0 ] && [ -z "$out" ] && ok "does not report non-global '$priv'" || ko "does not report non-global '$priv'"
+done
+out=$(run 172.32.0.1 5)
+[ $? -eq 0 ] && echo "$out" | grep -qx 'ip=172.32.0.1' && ok 'reports 172.32.0.1 (outside 172.16/12)' || ko 'reports 172.32.0.1'
+
 for bad in '1.2.3.4;id' '1.2.3.4 -o /tmp/x' '$(id)' '256.1.1.1' '' '1.2.3' '--config=/etc/passwd' 'a:b:c:z'; do
     run "$bad" 5 >/dev/null
     [ $? -eq 2 ] && ok "refuses ip '$bad'" || ko "refuses ip '$bad'"

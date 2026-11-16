@@ -25,6 +25,15 @@ else
     die "invalid IP address"
 fi
 
+# Private, loopback, link-local and shared (CGNAT) addresses are local
+# noise, never reported to the public RBL: exit 0 so fail2ban sees success.
+lip=${ip,,}
+if [[ $ip =~ ^(10|127|0)\. || $ip =~ ^192\.168\. || $ip =~ ^169\.254\. \
+    || $ip =~ ^172\.(1[6-9]|2[0-9]|3[01])\. || $ip =~ ^100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\. \
+    || $lip == ::1 || $lip == :: || $lip =~ ^fe[89ab][0-9a-f]?: || $lip =~ ^f[cd][0-9a-f]{0,2}: ]]; then
+    exit 0
+fi
+
 [[ $count =~ ^[0-9]{1,9}$ ]] || die "invalid failure count"
 
 [[ $url =~ ^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?(/[A-Za-z0-9._~/-]*)?$ ]] || die "invalid URL (https only)"

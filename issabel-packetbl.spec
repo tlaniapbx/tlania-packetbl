@@ -3,7 +3,7 @@
 Summary: Packet Blacklist
 Name: issabel-packetbl
 Version: 1.0
-Release: 4%{?dist}
+Release: 5%{?dist}
 License: GPL-2.0-or-later
 Url: http://www.issabel.org
 Source0: issabel-%{modname}-%{version}.tar.gz
@@ -93,6 +93,10 @@ fi
 %config(noreplace) %{_sysconfdir}/fail2ban/jail.d/packetbl.conf
 
 %changelog
+* Mon Nov 16 2026 Issabel modernization <noreply@issabel.org> - 1.0-5
+- packetbl-rbl-report: never report private, loopback, link-local or
+  shared (CGNAT) addresses to the public RBL.
+
 * Mon Nov 16 2026 Issabel modernization <noreply@issabel.org> - 1.0-4
 - AlmaLinux 10: build without the bundled libpool, libraries found with
   pkg-config, systemd unit in /usr/lib/systemd/system (Type=simple, -F)
