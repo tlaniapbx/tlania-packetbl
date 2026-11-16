@@ -1,0 +1,28 @@
+#!/usr/sbin/nft -f
+# packetbl: NFQUEUE hook in the Issabel nftables table.
+#
+# Loaded by packetbl.service (ExecStartPre, "nft -f"), removed by its
+# ExecStopPost ("nft delete chain inet issabel packetbl"). Idempotent: the
+# table and the whitelist set use the exact definitions of the Issabel
+# firewall (issabel-security fwconfig), so "add" never changes them, and the
+# chain is flushed before its rules are added again.
+#
+# Own base chain at priority filter + 10: the Issabel input chain (priority
+# filter: whitelist, fail2ban bans, established, geoip, issabel_input rules)
+# always runs first, so a verdict of packetbl can never accept a packet the
+# Issabel rules drop. A queue ACCEPT only ends this chain.
+#
+# "bypass": while packetbl is not listening on queue 1 the packets are
+# accepted (fail open), never dropped. The queue number must match
+# "Queueno" in /etc/packetbl/packetbl.conf.
+#
+# IPv4 only: the DNS block lists are queried with IPv4 reverse names, IPv6
+# traffic is not queued.
+
+add table inet issabel
+add set inet issabel whitelist_v4 { type ipv4_addr; flags interval; auto-merge; }
+add chain inet issabel packetbl { type filter hook input priority filter + 10; policy accept; }
+flush chain inet issabel packetbl
+add rule inet issabel packetbl iif "lo" return
+add rule inet issabel packetbl ip saddr @whitelist_v4 return
+add rule inet issabel packetbl meta nfproto ipv4 meta l4proto { udp, tcp } th dport { 5060, 5061, 5066, 5067 } ct state new queue num 1 bypass

@@ -32,8 +32,13 @@ int main(int argc, char **argv) {
 	}
 
 	/* Connect to our predetermined socket. */
+	memset(&sockinfo, 0, sizeof(sockinfo));
 	sockinfo.sun_family = AF_UNIX;
-	strncpy(sockinfo.sun_path, socketpath, sizeof(sockinfo.sun_path));
+	if (strlen(socketpath) >= sizeof(sockinfo.sun_path)) {
+		fprintf(stderr, "Socket path too long: %s\n", socketpath);
+		exit(EXIT_FAILURE);
+	}
+	strcpy(sockinfo.sun_path, socketpath);
 
 	connectret = connect(sockfd, (struct sockaddr *) &sockinfo, sizeof(sockinfo));
 	if (connectret < 0) {
@@ -45,7 +50,7 @@ int main(int argc, char **argv) {
 	while (1) {
 		readret = read(sockfd, buf, sizeof(buf));
 		if (readret <= 0) break;
-		write(STDOUT_FILENO, buf, readret);
+		if (fwrite(buf, 1, (size_t)readret, stdout) != (size_t)readret) break;
 	}
 
 	/* All done! */
@@ -55,7 +60,7 @@ int main(int argc, char **argv) {
 }
 
 #else
-int main() {
+int main(void) {
 	fprintf(stderr, "PacketBL was not compiled with socket statistics support!\n");
 	return 1;
 }

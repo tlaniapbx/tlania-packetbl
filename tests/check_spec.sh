@@ -1,0 +1,72 @@
+#!/bin/sh
+# Static checks of the packaging: spec, systemd unit, sysconfig, fail2ban
+# files and build files.
+
+cd "$(dirname "$0")/.." || exit 1
+SPEC=issabel-packetbl.spec
+UNIT=packetbl.service
+fail=0
+ok() { echo "ok - $1"; }
+ko() { echo "not ok - $1"; fail=1; }
+# The spec without comments and %changelog, for "must not contain" checks
+BODY=$(mktemp) || exit 1
+trap 'rm -f "$BODY"' EXIT
+sed '/^%changelog/,$d' "$SPEC" | grep -v '^[[:space:]]*#' > "$BODY"
+yes_() { if eval "$1" >/dev/null 2>&1; then ok "$2"; else ko "$2"; fi; }
+no_() { if eval "$1" >/dev/null 2>&1; then ko "$2"; else ok "$2"; fi; }
+
+# Build (S2, D2)
+no_ "grep -Eq '^Source[12]:' $SPEC" 'no Source1/Source2 (bundled libpool)'
+no_ "grep -Eq '/usr/include|/usr/lib64|libpool' $BODY" 'spec writes nothing to /usr/include or /usr/lib64'
+no_ "grep -Eq 'libpool|pool_new|pool_free|pool_t' configure.in configure Makefile.in packetbl.c pbl_core.c" 'no libpool in the build or the code'
+no_ "test -e build/5.0/files/libpool.a -a -n \"\$(grep -l 'files/libpool' $SPEC)\"" 'spec does not use the prebuilt libpool.a'
+yes_ "grep -q 'pkg-config' configure.in && grep -q 'libnetfilter_queue' configure.in && grep -q 'ldns' configure.in" 'configure.in finds libnetfilter_queue and ldns with pkg-config'
+yes_ "grep -q 'PBL_PKG' configure.in && grep -q 'NFQ_CFLAGS' configure && grep -q 'LDNS_LIBS' configure" 'configure regenerated from configure.in'
+no_ "grep -q 'rpm -q' configure" 'configure does not query rpm'
+no_ "grep -q -- '-I */usr/include' Makefile.in" 'Makefile.in has no hard-coded include paths'
+for br in gcc make dotconf-devel libnetfilter_queue-devel ldns-devel systemd-rpm-macros; do
+    yes_ "grep -Eq '^BuildRequires:[[:space:]]+$br\$' $SPEC" "BuildRequires $br"
+done
+no_ "grep -q 'BuildRequires:.*/usr/include' $SPEC" 'no file-path BuildRequires'
+
+# Runtime requirements (S3, D3)
+for r in nftables issabel-security fail2ban-server curl; do
+    yes_ "grep -Eq '^Requires:[[:space:]]+$r' $SPEC" "Requires $r"
+done
+
+# systemd
+yes_ "grep -Fq '%{_unitdir}/packetbl.service' $SPEC" 'unit installed in %{_unitdir}'
+no_ "grep -q '/etc/systemd/system' $SPEC" 'nothing in /etc/systemd/system'
+yes_ "grep -Fq '%systemd_post packetbl.service' $SPEC" '%systemd_post'
+yes_ "grep -Fq '%systemd_preun packetbl.service' $SPEC" '%systemd_preun'
+yes_ "grep -Fq '%systemd_postun_with_restart packetbl.service' $SPEC" '%systemd_postun_with_restart'
+no_ "grep -Eq '^systemctl (stop|start|restart)' $SPEC" 'no raw systemctl stop/start in scriptlets'
+yes_ "grep -qx 'Type=simple' $UNIT && grep -q '^ExecStart=/usr/bin/packetbl -F ' $UNIT" 'Type=simple with -F (foreground)'
+yes_ "grep -qx 'RuntimeDirectory=packetbl' $UNIT" 'RuntimeDirectory=packetbl'
+yes_ "grep -q '^After=.*issabel-firewall.service' $UNIT && grep -q '^After=.*network-online.target' $UNIT" 'After=issabel-firewall.service network-online.target'
+yes_ "grep -qx 'ExecStartPre=/usr/sbin/nft -f /usr/share/packetbl/packetbl.nft' $UNIT" 'ExecStartPre loads the chain file'
+yes_ "grep -Fq '%{_datadir}/packetbl/packetbl.nft' $SPEC" 'spec installs the chain file where the unit reads it'
+yes_ "grep -qx 'ExecStopPost=-/usr/sbin/nft delete chain inet issabel packetbl' $UNIT" 'ExecStopPost deletes the chain, errors ignored'
+no_ "grep -Eq 'PIDFile|-p */var/run' $UNIT packetbl.sysconfig" 'no PID file in the unit or sysconfig'
+yes_ "grep -Fq '%config(noreplace) %{_sysconfdir}/sysconfig/packetbl' $SPEC" 'sysconfig is %config(noreplace)'
+
+# Stats socket and C fixes (S4)
+yes_ "grep -q '\"/run/packetbl/packetbl.sock\"' packetbl.h" 'stats socket in /run/packetbl'
+no_ "grep -q '/tmp/' packetbl.h packetbl.c packetbl_getstat.c" 'no /tmp socket'
+no_ "grep -Eq 'stat\\(.*\\) *== *ENOENT' packetbl.c" 'stat() result is not compared with ENOENT'
+no_ "grep -Eq '\\(void \\*\\)&?pbl_callback|pthread_create\\([^;]*\\(void \\*\\)' packetbl.c" 'pthread start routine not cast'
+yes_ "grep -q 'case .F.:' packetbl.c && grep -q -- '-F' README.md" '-F option implemented and documented'
+
+# fail2ban (S3, D3)
+no_ "grep -rqi 'iptables' issabel/ $UNIT $BODY" 'no iptables actions shipped'
+no_ "test -e issabel/iptables-multiport-issabelrbl.conf" 'iptables-multiport-issabelrbl action removed'
+no_ "grep -q 'cat >> */etc/fail2ban/jail.local' $SPEC" 'no jail.local edits beyond removing the old block'
+yes_ "grep -Fq \"sed -i '/^#START packetbl/,/^#END packetbl/d' /etc/fail2ban/jail.local\" $SPEC" '%post removes the old #START packetbl..#END packetbl block'
+yes_ "grep -Fq '%{_sysconfdir}/fail2ban/jail.d/packetbl.conf' $SPEC" 'jail.d drop-in installed'
+yes_ "grep -qx '\\[asterisk\\]' issabel/jail-packetbl.conf && grep -Fqx 'action = %(known/action)s' issabel/jail-packetbl.conf && grep -qx '  *issabelrbl' issabel/jail-packetbl.conf" 'drop-in appends issabelrbl to the known asterisk action'
+no_ "grep -Eq '^(banaction|enabled|logpath|maxretry|bantime)' issabel/jail-packetbl.conf" 'drop-in does not replace the security jail settings'
+no_ "grep -q wget issabel/issabelrbl.conf" 'report action without wget'
+yes_ "grep -q '^url = https://' issabel/issabelrbl.conf && grep -q '^actionban = /usr/libexec/packetbl-rbl-report <ip> <failures> <url>\$' issabel/issabelrbl.conf" 'report action over https through the validating helper'
+no_ "grep -q 'no-check-certificate\\|--insecure\\| -k ' issabel/issabelrbl.conf issabel/packetbl-rbl-report" 'TLS certificates verified'
+
+exit $fail

@@ -1,10 +1,22 @@
 [Unit]
-Description=PacketBL
+Description=PacketBL DNS block list filter for SIP (NFQUEUE)
+Documentation=file:///usr/share/doc/issabel-packetbl/README.md
+After=issabel-firewall.service network-online.target nss-lookup.target
+Wants=network-online.target
 
 [Service]
-Type=forking
+Type=simple
 EnvironmentFile=-/etc/sysconfig/packetbl
-ExecStart=/usr/bin/packetbl $OPTIONS
+# Statistics socket /run/packetbl/packetbl.sock (packetbl_getstat)
+RuntimeDirectory=packetbl
+RuntimeDirectoryMode=0750
+ExecStartPre=-/usr/sbin/modprobe -q nfnetlink_queue
+# Chain "packetbl" in table inet issabel (queue num 1 bypass): fails open
+ExecStartPre=/usr/sbin/nft -f /usr/share/packetbl/packetbl.nft
+ExecStart=/usr/bin/packetbl -F $OPTIONS
+ExecStopPost=-/usr/sbin/nft delete chain inet issabel packetbl
+Restart=on-failure
+RestartSec=5
 
 [Install]
 WantedBy=multi-user.target

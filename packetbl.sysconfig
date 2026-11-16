@@ -1,1 +1,2 @@
-OPTIONS="-f /etc/packetbl/packetbl.conf -p/var/run/packetbl.pid"
+# Extra options for packetbl (the unit always adds -F, foreground).
+OPTIONS="-f /etc/packetbl/packetbl.conf"

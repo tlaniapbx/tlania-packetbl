@@ -1,58 +1,23 @@
 /* config.h.in.  Generated from configure.in by autoheader.  */
 
-/* Define to 1 if you have the <ctype.h> header file. */
-#undef HAVE_CTYPE_H
-
 /* Enable if you have the required dotconf library. */
 #undef HAVE_DOTCONF
 
 /* Define to 1 if you have the <dotconf.h> header file. */
 #undef HAVE_DOTCONF_H
 
-/* Enable if you have the optional firedns library */
-#undef HAVE_FIREDNS
-
-/* Define to 1 if you have the <getopt.h> header file. */
-#undef HAVE_GETOPT_H
-
-/*  Define if you have netfilter_queue */
-#undef HAVE_NFQUEUE
-
 /* Define to 1 if you have the <inttypes.h> header file. */
 #undef HAVE_INTTYPES_H
 
-/* Define to 1 if you have the <libipq.h> header file. */
-#undef HAVE_LIBIPQ_H
+/* Define to 1 if you have the <ldns/ldns.h> header file. */
+#undef HAVE_LDNS_LDNS_H
 
-/* Define to 1 if you have the <libpool.h> header file. */
-#undef HAVE_LIBPOOL_H
+/* Define to 1 if you have the <libnetfilter_queue/libnetfilter_queue.h>
+   header file. */
+#undef HAVE_LIBNETFILTER_QUEUE_LIBNETFILTER_QUEUE_H
 
-/* Define to 1 if you have the <linux/netfilter.h> header file. */
-#undef HAVE_LINUX_NETFILTER_H
-
-/* Define version the netfilter_queue version */
-#undef NETFILTERQUEUE_VERSION_NUMBER 
-
-/* Define to 1 if you have the <memory.h> header file. */
-#undef HAVE_MEMORY_H
-
-/* Define to 1 if you have the <netdb.h> header file. */
-#undef HAVE_NETDB_H
-
-/* Define to 1 if you have the <netinet/in.h> header file. */
-#undef HAVE_NETINET_IN_H
-
-/* Define to 1 if you have the <netinet/tcp.h> header file. */
-#undef HAVE_NETINET_TCP_H
-
-/* Enable if you have the required pool library */
-#undef HAVE_POOL
-
-/* Define if you have POSIX threads libraries and header files. */
-#undef HAVE_PTHREAD
-
-/* Define to 1 if you have the <resolv.h> header file. */
-#undef HAVE_RESOLV_H
+/* Enable if you have nfqueue */
+#undef HAVE_NFQUEUE
 
 /* Define to 1 if you have the <stdint.h> header file. */
 #undef HAVE_STDINT_H
@@ -69,9 +34,6 @@
 /* Define to 1 if you have the <string.h> header file. */
 #undef HAVE_STRING_H
 
-/* Define to 1 if you have the <syslog.h> header file. */
-#undef HAVE_SYSLOG_H
-
 /* Define to 1 if you have the <sys/stat.h> header file. */
 #undef HAVE_SYS_STAT_H
 
@@ -80,9 +42,6 @@
 
 /* Enable if you have threading support */
 #undef HAVE_THREADING
-
-/* Define to 1 if you have the <time.h> header file. */
-#undef HAVE_TIME_H
 
 /* Define to 1 if you have the <unistd.h> header file. */
 #undef HAVE_UNISTD_H
@@ -99,17 +58,18 @@
 /* Define to the one symbol short name of this package. */
 #undef PACKAGE_TARNAME
 
+/* Define to the home page for this package. */
+#undef PACKAGE_URL
+
 /* Define to the version of this package. */
 #undef PACKAGE_VERSION
-
-/* Define to the necessary symbol if this constant uses a non-standard name on
-   your system. */
-#undef PTHREAD_CREATE_JOINABLE
 
 /* Define the path of the stats socket */
 #undef SOCKSTAT_PATH
 
-/* Define to 1 if you have the ANSI C header files. */
+/* Define to 1 if all of the C89 standard headers exist (not just the ones
+   required in a freestanding environment). This macro is provided for
+   backward compatibility; new code need not use it. */
 #undef STDC_HEADERS
 
 /* Enable if you want to use a caching mechanism. */
@@ -117,6 +77,3 @@
 
 /* Enable if you want to use socket statistics */
 #undef USE_SOCKSTAT
-
-/* Enable If linux kernel version is higher than 3.6 */
-#undef USE_NF_FAILOPEN

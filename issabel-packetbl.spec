@@ -3,100 +3,103 @@
 Summary: Packet Blacklist
 Name: issabel-packetbl
 Version: 1.0
-Release: 3
-License: GPL
-Group: System
+Release: 4%{?dist}
+License: GPL-2.0-or-later
 Url: http://www.issabel.org
 Source0: issabel-%{modname}-%{version}.tar.gz
-Source1: libpool.h
-Source2: libpool.a
-BuildRoot: %{_tmppath}/%{name}-%{version}-root
 
-BuildRequires:	dotconf-devel
-BuildRequires:  /usr/include/dotconf.h
-BuildRequires:	libnetfilter_queue-devel
-BuildRequires:	libnfnetlink-devel
-BuildRequires:  openssl-devel
+# EL10: libnetfilter_queue-devel and dotconf-devel come from CRB/EPEL
+BuildRequires:  gcc
+BuildRequires:  make
+BuildRequires:  pkgconfig
+BuildRequires:  systemd-rpm-macros
+BuildRequires:  dotconf-devel
+BuildRequires:  libnetfilter_queue-devel
+BuildRequires:  libnfnetlink-devel
 BuildRequires:  ldns-devel
 
-Requires:       libnetfilter_queue
-Requires:       fail2ban-server >= 1.0.2
-
+Requires:       nftables
+Requires:       issabel-security
+Requires:       fail2ban-server >= 1.1
+Requires:       curl
+Requires:       kmod
+%{?systemd_requires}
 
 %description
-Packetbl checks IP addresses of incoming connections against RBLs
-and uses Netfilter/iptables to block them if they're listed.
+Packetbl checks the source address of new SIP connections against DNS
+block lists. The kernel hands the packets to it through NFQUEUE from a
+chain of the Issabel nftables table (inet issabel), after the Issabel
+firewall rules; when packetbl is not running the packets are accepted.
 
 %prep
 %setup -n %{name}-%{version}
-cp %{SOURCE1} /usr/include
-cp %{SOURCE2} /usr/lib64
 
 %build
-%configure --with-cache --with-stats 
-mkdir bin
-%__make
+%configure --with-cache --with-stats
+%make_build
+
+%check
+make check
 
 %install
-rm -rf %{buildroot}
-%__make DESTDIR=%{buildroot} install
-mkdir -p %{buildroot}/etc/fail2ban/action.d
-mkdir -p %{buildroot}/etc/systemd/system
-mkdir -p %{buildroot}/etc/sysconfig
-mkdir -p %{buildroot}/usr/bin
-mkdir -p %{buildroot}/etc/packetbl
-
-cp issabel/issabelrbl.conf %{buildroot}/%{_sysconfdir}/fail2ban/action.d
-cp issabel/iptables-multiport-issabelrbl.conf %{buildroot}/etc/fail2ban/action.d
-cp packetbl.service %{buildroot}/%{_sysconfdir}/systemd/system
-cp packetbl.sysconfig %{buildroot}/%{_sysconfdir}/sysconfig/packetbl
-
-%clean
-rm -rf %{buildroot}
+%make_install
+install -D -m 0644 packetbl.service %{buildroot}%{_unitdir}/packetbl.service
+install -D -m 0644 packetbl.sysconfig %{buildroot}%{_sysconfdir}/sysconfig/packetbl
+install -D -m 0644 issabel/packetbl.nft %{buildroot}%{_datadir}/packetbl/packetbl.nft
+install -D -m 0755 issabel/packetbl-rbl-report %{buildroot}%{_libexecdir}/packetbl-rbl-report
+install -D -m 0644 issabel/issabelrbl.conf %{buildroot}%{_sysconfdir}/fail2ban/action.d/issabelrbl.conf
+install -D -m 0644 issabel/jail-packetbl.conf %{buildroot}%{_sysconfdir}/fail2ban/jail.d/packetbl.conf
 
 %post
-if [ -f /etc/fail2ban/jail.local ]; then
-grep "START packetbl" /etc/fail2ban/jail.local &>/dev/null
-if [ $? -eq 1 ]; then
-cat >> /etc/fail2ban/jail.local <<'ISSABELJAILLOCAL'
-#START packetbl
-[asterisk]
-banaction = iptables-multiport-issabelrbl
-action    = %%(banaction)s[name=%%(__name__)s-tcp, port="%%(port)s", protocol="tcp", chain="%%(chain)s", actname=%%(banaction)s-tcp]
-            %%(banaction)s[name=%%(__name__)s-udp, port="%%(port)s", protocol="udp", chain="%%(chain)s", actname=%%(banaction)s-udp]
-            %%(mta)s-whois[name=%%(__name__)s, dest="%%(destemail)s"]
-            issabelrbl
-#END packetbl
-ISSABELJAILLOCAL
+%systemd_post packetbl.service
+# The el8 package appended an [asterisk] block with iptables actions to
+# jail.local; the jail now belongs to issabel-security (jail.d/issabel.conf)
+# and the report action comes from jail.d/packetbl.conf.
+if [ -f /etc/fail2ban/jail.local ] \
+    && grep -q '^#START packetbl' /etc/fail2ban/jail.local \
+    && grep -q '^#END packetbl' /etc/fail2ban/jail.local ; then
+    sed -i '/^#START packetbl/,/^#END packetbl/d' /etc/fail2ban/jail.local
 fi
-else
-cat >> /etc/fail2ban/jail.local <<'ISSABELJAILLOCAL'
-#START packetbl
-[asterisk]
-banaction = iptables-multiport-issabelrbl
-action    = %%(banaction)s[name=%%(__name__)s-tcp, port="%%(port)s", protocol="tcp", chain="%%(chain)s", actname=%%(banaction)s-tcp]
-            %%(banaction)s[name=%%(__name__)s-udp, port="%%(port)s", protocol="udp", chain="%%(chain)s", actname=%%(banaction)s-udp]
-            %%(mta)s-whois[name=%%(__name__)s, dest="%%(destemail)s"]
-            issabelrbl
-#END packetbl
-ISSABELJAILLOCAL
-
+# The unit runs packetbl in the foreground (-F): no PID file.
+if [ -f /etc/sysconfig/packetbl ] ; then
+    sed -i 's|[[:space:]]*-p[[:space:]]*/var/run/packetbl\.pid||' /etc/sysconfig/packetbl
 fi
-
-%postun
-sed -i '/#START packetbl/,/#END packetbl/d' /etc/fail2ban/jail.local
+if systemctl -q is-active fail2ban.service 2>/dev/null ; then
+    fail2ban-client reload >/dev/null 2>&1 || :
+fi
 
 %preun
-systemctl stop packetbl
+%systemd_preun packetbl.service
+
+%postun
+%systemd_postun_with_restart packetbl.service
+if [ $1 -eq 0 ] && systemctl -q is-active fail2ban.service 2>/dev/null ; then
+    fail2ban-client reload >/dev/null 2>&1 || :
+fi
 
 %files
-%defattr(-,root,root)
+%license LICENSE
+%doc README.md ChangeLog
+%dir %{_sysconfdir}/packetbl
 %config(noreplace) %{_sysconfdir}/packetbl/packetbl.conf
-%{_sysconfdir}/systemd/system/packetbl.service
-%{_sysconfdir}/sysconfig/packetbl
+%config(noreplace) %{_sysconfdir}/sysconfig/packetbl
+%{_unitdir}/packetbl.service
 %{_bindir}/packetbl
 %{_bindir}/packetbl_getstat
-%{_sysconfdir}/fail2ban/action.d/issabelrbl.conf
-%{_sysconfdir}/fail2ban/action.d/iptables-multiport-issabelrbl.conf
+%{_libexecdir}/packetbl-rbl-report
+%dir %{_datadir}/packetbl
+%{_datadir}/packetbl/packetbl.nft
+%config(noreplace) %{_sysconfdir}/fail2ban/action.d/issabelrbl.conf
+%config(noreplace) %{_sysconfdir}/fail2ban/jail.d/packetbl.conf
 
 %changelog
+* Mon Nov 16 2026 Issabel modernization <noreply@issabel.org> - 1.0-4
+- AlmaLinux 10: build without the bundled libpool, libraries found with
+  pkg-config, systemd unit in /usr/lib/systemd/system (Type=simple, -F)
+- nftables: own chain "packetbl" in table inet issabel after the Issabel
+  firewall, queue with bypass (fails open); iptables action removed
+- fail2ban: issabelrbl report action added to the asterisk jail through
+  jail.d/packetbl.conf (curl over https, validated arguments); the old
+  jail.local block is removed
+- Threadmax enforced, statistics socket in /run/packetbl, IPv4 guard,
+  bounded packet parsing, correct address order in the logs

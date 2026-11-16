@@ -1,0 +1,23 @@
+# Minimal Issabel firewall table (issabel-security fwconfig, contract D2),
+# used to check that packetbl.nft loads next to it and leaves it unchanged.
+add table inet issabel
+add set inet issabel whitelist_v4 { type ipv4_addr; flags interval; auto-merge; }
+add set inet issabel whitelist_v6 { type ipv6_addr; flags interval; auto-merge; }
+add set inet issabel f2b_v4 { type ipv4_addr; flags timeout; }
+add set inet issabel f2b_v6 { type ipv6_addr; flags timeout; }
+add chain inet issabel input { type filter hook input priority filter; policy accept; }
+add chain inet issabel forward { type filter hook forward priority filter; policy accept; }
+add chain inet issabel output { type filter hook output priority filter; policy accept; }
+add chain inet issabel issabel_input
+add chain inet issabel issabel_forward
+add chain inet issabel issabel_output
+add chain inet issabel geoip
+add element inet issabel whitelist_v4 { 198.51.100.0/24 }
+add rule inet issabel input ip saddr @whitelist_v4 accept
+add rule inet issabel input ip6 saddr @whitelist_v6 accept
+add rule inet issabel input ip saddr @f2b_v4 drop
+add rule inet issabel input ip6 saddr @f2b_v6 drop
+add rule inet issabel input ct state established,related accept
+add rule inet issabel input iif "lo" accept
+add rule inet issabel input jump geoip
+add rule inet issabel input jump issabel_input

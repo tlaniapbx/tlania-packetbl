@@ -1,0 +1,35 @@
+#!/bin/bash
+# packetbl-rbl-report IP FAILURES [URL]
+#
+# Fail2Ban action issabelrbl: report a banned address to the Issabel RBL
+# (GET URL/report/?ip=IP&count=FAILURES). Every argument is validated and
+# curl runs without a shell, over https only.
+
+set -u
+
+ip=${1-}
+count=${2-}
+url=${3:-https://rbl.issabel.guru}
+
+die() {
+    echo "packetbl-rbl-report: $*" >&2
+    exit 2
+}
+
+octet='(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])'
+if [[ $ip =~ ^($octet\.){3}$octet$ ]]; then
+    :
+elif [[ $ip == *:* && ${#ip} -le 45 && $ip =~ ^[0-9A-Fa-f:.]+$ ]]; then
+    :
+else
+    die "invalid IP address"
+fi
+
+[[ $count =~ ^[0-9]{1,9}$ ]] || die "invalid failure count"
+
+[[ $url =~ ^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?(/[A-Za-z0-9._~/-]*)?$ ]] || die "invalid URL (https only)"
+
+exec curl --silent --show-error --fail --proto '=https' --max-time 60 \
+    --connect-timeout 10 --retry 3 --retry-delay 10 --user-agent Fail2Ban \
+    --output /dev/null --get --data-urlencode "ip=$ip" \
+    --data-urlencode "count=$count" "${url%/}/report/"

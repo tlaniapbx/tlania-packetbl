@@ -2,7 +2,8 @@
 # @configure_input@
 
 prefix  = @prefix@
-bindir	= $(prefix)/bin
+exec_prefix = @exec_prefix@
+bindir	= @bindir@
 sysconfdir	= /etc/packetbl
 CONFIGFILE	= $(sysconfdir)/packetbl.conf
 INSTALL	= @INSTALL@
@@ -10,36 +11,46 @@ TARGET	= packetbl
 VERSION	= @PACKAGE_VERSION@
 
 CFLAGS	= @CFLAGS@ @PTHREAD_CFLAGS@
+CPPFLAGS = @CPPFLAGS@ @NFQ_CFLAGS@ @LDNS_CFLAGS@ @DOTCONF_CFLAGS@
 LDFLAGS = @LDFLAGS@
 DEFS	= @DEFS@ -DCONFIGFILE=\"$(CONFIGFILE)\"
-LIBS	= @LIBS@ @PTHREAD_LIBS@
+LIBS	= @NFQ_LIBS@ @LDNS_LIBS@ @DOTCONF_LIBS@ @LIBS@ @PTHREAD_LIBS@
 CC	= @CC@
-INCLUDES	= -I /usr/include/libnetfilter_queue -I /usr/include/ldns
 
 
-all: packetbl packetbl_getstat
+all: bin/packetbl bin/packetbl_getstat
 
-packetbl: packetbl.o
-	$(CC) $(CFLAGS) $(LDFLAGS) packetbl.o -o ./bin/packetbl $(LIBS)
+bin:
+	mkdir -p bin
 
-packetbl_getstat: packetbl_getstat.o
-	$(CC) $(CFLAGS) $(LDFLAGS) packetbl_getstat.o -o ./bin/packetbl_getstat $(LIBS)
+bin/packetbl: packetbl.o pbl_core.o | bin
+	$(CC) $(CFLAGS) $(LDFLAGS) packetbl.o pbl_core.o -o $@ $(LIBS)
 
-packetbl.o: config.h packetbl.c packetbl.h directresolv.h
-	$(CC) $(CFLAGS) -c $(DEFS) packetbl.c -o packetbl.o $(INCLUDES) 
+bin/packetbl_getstat: packetbl_getstat.o | bin
+	$(CC) $(CFLAGS) $(LDFLAGS) packetbl_getstat.o -o $@
+
+packetbl.o: config.h packetbl.c packetbl.h pbl_core.h directresolv.h
+	$(CC) $(CFLAGS) $(CPPFLAGS) -c $(DEFS) packetbl.c -o packetbl.o
+
+pbl_core.o: pbl_core.c pbl_core.h
+	$(CC) $(CFLAGS) -c pbl_core.c -o pbl_core.o
 
 packetbl_getstat.o: config.h packetbl_getstat.c packetbl.h
 	$(CC) $(CFLAGS) -c $(DEFS) packetbl_getstat.c -o packetbl_getstat.o
 
-clean:
-	-rm -f packetbl.o ./bin/packetbl packetbl_getstat.o ./bin/packetbl_getstat ../packetbl_$(VERSION).deb
+check:
+	$(MAKE) -C tests CC="$(CC)" CFLAGS="$(CFLAGS)" check
 
-distclean:
-	-rm -f Makefile packetbl.o ./bin/packetbl packetbl_getstat.o ./bin/packetbl_getstat config.log config.status config.h ../packetbl_$(VERSION).deb
-	
+clean:
+	-rm -f packetbl.o pbl_core.o packetbl_getstat.o ./bin/packetbl ./bin/packetbl_getstat
+	-$(MAKE) -C tests clean
+
+distclean: clean
+	-rm -f Makefile config.log config.status config.h
+
 install:
-	-$(INSTALL) -d $(DESTDIR)$(bindir)
-	-$(INSTALL) -d $(DESTDIR)$(sysconfdir)
+	$(INSTALL) -d $(DESTDIR)$(bindir)
+	$(INSTALL) -d $(DESTDIR)$(sysconfdir)
 	@if [ -f "$(DESTDIR)$(CONFIGFILE)" ]; then \
 	echo "$(INSTALL) -m 644 etc/packetbl.conf $(DESTDIR)$(CONFIGFILE).dist"; \
 	$(INSTALL) -m 644 etc/packetbl.conf $(DESTDIR)$(CONFIGFILE).dist;  \
@@ -49,3 +60,5 @@ install:
 	fi
 	$(INSTALL) -m 755 ./bin/packetbl $(DESTDIR)$(bindir)/packetbl
 	$(INSTALL) -m 755 ./bin/packetbl_getstat $(DESTDIR)$(bindir)/packetbl_getstat
+
+.PHONY: all check clean distclean install

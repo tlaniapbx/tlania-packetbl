@@ -1,4 +1,4 @@
-/* 
+/*
     Copyright 2004 Russell Miller
     Copyright 2017 Alvaro Cano <alvaro.cano@zevenet.com>
     Copyright 2019 Nicolas Gudino <nicolas@issabel.com>
@@ -23,37 +23,30 @@
 #include <stdio.h>
 #include <stdint.h>
 #include <string.h>
+#include <arpa/inet.h>
 #include <netinet/in.h>
-#include <netinet/tcp.h>
-
-#include <netdb.h>
 #include <ctype.h>
 #include <syslog.h>
 #include <sys/stat.h>
 #include <sys/types.h>
-#include <string.h>
+#include <sys/socket.h>
 #include <unistd.h>
 #include <getopt.h>
 #include <time.h>
 #include <errno.h>
-#include <linux/netfilter.h>
-
-#include <dotconf.h>
-#include <libpool.h>
 #include <pthread.h>
 #include <stdarg.h>
-
 #include <signal.h>
+#include <linux/netfilter.h>
+#include <libnetfilter_queue/libnetfilter_queue.h>
 
+#include <dotconf.h>
+
+#include "pbl_core.h"
 #include "directresolv.h"
 
 #ifdef USE_SOCKSTAT
-#include <sys/socket.h>
 #include <sys/un.h>
-#endif
-
-#ifdef HAVE_FIREDNS
-#include <firedns.h>
 #endif
 
 #ifndef BUFFERSIZE
@@ -68,108 +61,51 @@
 #  endif
 #endif
 
-#  define TH_FIN        0x01
-#  define TH_SYN        0x02
-#  define TH_RST        0x04
-#  define TH_PUSH       0x08
-#  define TH_ACK        0x10
-#  define TH_URG        0x20
-
-# include <libnetfilter_queue.h>
-# define SET_VERDICT nfq_set_verdict
-# define PBL_HANDLE nfq_q_handle
-# define PBL_SET_MODE nfq_set_mode
-# define PBL_COPY_PACKET NFQNL_COPY_PACKET
-# define PBL_ID_T u_int32_t
-# define PBL_ERRSTR ""
+/* Bytes of each queued packet copied to user space: enough for an IPv4
+ * header with options (60) plus the first 14 bytes of TCP or UDP. */
+#define PBL_COPY_RANGE 256
 
 #define MAXBUF      4096
+#define IPSTR_LEN   64
+#define DNSNAME_LEN 512
 
-#define DEBUG(x, y) if (conf.debug >= x) { printf(y "\n"); }
-#define LOGGING(x, de, string) if (conf.debug >= x) { printf(y "\n"); }
-struct packet_info {
-
-    //~ unsigned short int b1;
-    uint8_t b1;
-    uint8_t b2;
-    uint8_t b3;
-    uint8_t b4;
-
-    int s_port;
-    int d_port;
-
-    int flags;
-};
-
-struct cidr {
-
-    uint32_t ip;
-    uint32_t network;
-    uint32_t processed;        /* network, but as a bitmask */
-
-};
-
-struct config_entry {
-
-    char *string;
-    struct config_entry *next;
+/* worker thread argument */
+struct thr_arg {
+    struct nfq_q_handle *queue_handle;
     struct packet_info ip;
-    struct cidr    cidr;
-
+    uint32_t id;
 };
-
-
-// parameters to create a thread
-struct thr_arg 
-{
-    struct nfq_q_handle *queue_handle;      // nf_queue id
-    struct packet_info ip;
-    int id;
-};
-
-
-struct thr_parameters 
-{
-    pthread_attr_t    *thr_attr;        // argument
-    pthread_t            *thr;                // parameters
-};
-
 
 struct config_entry *blacklistbl = NULL;
 struct config_entry *whitelistbl = NULL;
 struct config_entry *blacklist = NULL;
 struct config_entry *whitelist = NULL;
 
-// Execution parameters
-// Only check configuration file
-int arg_debug = 0;
-int arg_quiet = 0;
-char * packetbl_configfile = NULL;
-char * packetbl_pidfile = NULL;
-
-// to query to a alternative nameserver
+/* Execution parameters */
+static int arg_debug = 0;
+static int arg_quiet = 0;
+static int arg_foreground = 0;
+static char *packetbl_configfile = NULL;
+static char *packetbl_pidfile = NULL;
 
 struct bl_context {
-
-    int    permissions;
+    int permissions;
     const char *current_end_token;
-
-    pool_t *pool;
 };
 
-static pthread_mutex_t lock_queue;
-static pthread_mutex_t lock_cache;
-static pthread_mutex_t lock_count;
+static pthread_mutex_t lock_queue = PTHREAD_MUTEX_INITIALIZER;
+#ifdef USE_CACHE
+static pthread_mutex_t lock_cache = PTHREAD_MUTEX_INITIALIZER;
+#endif
 
-// thread counter
-volatile int thread_count;
+/* Worker threads alive; Threadmax is enforced on it. */
+static struct pbl_thread_slots thread_slots = { PTHREAD_MUTEX_INITIALIZER, 0, 0 };
+static pthread_attr_t thr_attr;
 
-    static double
-cur_time(void)
+static double cur_time(void)
 {
     return time(NULL) * 1000000.0;
 }
-
 
 enum permissions {
     O_ROOT = 1,
@@ -184,66 +120,60 @@ static DOTCONF_CB(toggle_option);
 static DOTCONF_CB(facility_option);
 
 static const char *end_host = "</host>";
-char msgbuf[BUFFERSIZE];
 
 struct config {
-    int    allow_non25;
-    int    allow_nonsyn;
-    int    default_accept;
-    int    dryrun;
-    int     log_facility;
-    int     log_level;
-    int    queueno;
-    int    quiet;
-    int    debug;
-    int    queue_size;
-    int    threads_max;
+    int allow_non25;
+    int allow_nonsyn;
+    int default_accept;
+    int dryrun;
+    int log_facility;
+    int log_level;
+    int queueno;
+    int quiet;
+    int debug;
+    int queue_size;
+    int threads_max;
 };
-static struct config conf = { 0, 0, 1, 0, LOG_DAEMON, 5, 0, 1, 0, 0, 0};
+static struct config conf = { 0, 0, 1, 0, LOG_DAEMON, 5, 0, 1, 0, 0, 0 };
 
+/* Counters are updated by every worker thread: always atomically. */
 struct pbl_stat_info {
-    uint32_t    cacheaccept;
-    uint32_t    cachereject;
-    uint32_t    whitelistblhits;
-    uint32_t    blacklistblhits;
-    uint32_t    whitelisthits;
-    uint32_t    blacklisthits;
-    uint32_t    fallthroughhits;
-    uint32_t    totalpackets;
+    uint32_t cacheaccept;
+    uint32_t cachereject;
+    uint32_t whitelistblhits;
+    uint32_t blacklistblhits;
+    uint32_t whitelisthits;
+    uint32_t blacklisthits;
+    uint32_t fallthroughhits;
+    uint32_t totalpackets;
 };
 static struct pbl_stat_info statistics = { 0, 0, 0, 0, 0, 0, 0, 0 };
+#define STAT_INC(field) __atomic_add_fetch(&statistics.field, 1, __ATOMIC_RELAXED)
+#define STAT_GET(field) __atomic_load_n(&statistics.field, __ATOMIC_RELAXED)
 
 #ifdef USE_CACHE
 struct packet_cache_t {
     uint32_t ipaddr;
-    time_t    expires;
-    int    action;
+    time_t expires;
+    int action;
 };
-volatile struct packet_cache_t *packet_cache = NULL;
-uint32_t packet_cache_len = USE_CACHE_DEF_LEN;
-uint16_t packet_cache_ttl = USE_CACHE_DEF_TTL;
+static struct packet_cache_t *packet_cache = NULL;
+static uint32_t packet_cache_len = USE_CACHE_DEF_LEN;
+static uint16_t packet_cache_ttl = USE_CACHE_DEF_TTL;
 #endif
 
-struct config_entry *hostlistcache = NULL;
-
-void logmsg(const int priority, const int debug, const char *fmt, ...);
-#if NETFILTERQUEUE_VERSION_NUMBER == 0
-int get_packet_info(char *payload, struct packet_info *ip);
-#else
-int get_packet_info(unsigned char *payload, struct packet_info *ip);
-#endif
-int check_packet_list(const struct packet_info *ip, struct config_entry *list);
-int check_packet_dnsbl(const struct packet_info *ip, struct config_entry *list);
-int parse_cidr(struct config_entry *ce);
-/* int validate_blacklist(char *); */
-void parse_config( void );
-void print_help ( void );
+void logmsg(const int debug, const int priority, const char *fmt, ...)
+    __attribute__((format(printf, 3, 4)));
+int check_packet_dnsbl(const struct packet_info *ip, const struct config_entry *list);
+void parse_config(void);
+void print_help(void);
 void parse_arguments(int argc, char **argv);
+#ifdef USE_SOCKSTAT
 void pbl_init_sockstat(void);
-static void get_ip_string(const struct packet_info *ip);
-static void pbl_set_verdict(struct PBL_HANDLE *h, PBL_ID_T id, unsigned int verdict);
-static int callback_threads(struct nfq_q_handle *qh, struct nfgenmsg *nfmsg, struct nfq_data *nfa, void *thread_hd);
-void pbl_callback(void *data);
+#endif
+static void pbl_set_verdict(struct nfq_q_handle *h, uint32_t id, unsigned int verdict);
+static int callback_threads(struct nfq_q_handle *qh, struct nfgenmsg *nfmsg,
+                            struct nfq_data *nfa, void *data);
 
 static const configoption_t options[] = {
     {"<host>", ARG_NONE, host_section_open, NULL, O_ROOT},
@@ -266,44 +196,44 @@ static const configoption_t options[] = {
     {"queueno", ARG_INT, toggle_option, NULL, O_ROOT},
     {"queuesize", ARG_INT, toggle_option, NULL, O_ROOT},
     {"threadmax", ARG_INT, toggle_option, NULL, O_ROOT},
-    LAST_OPTION
+    LAST_CONTEXT_OPTION
 };
 
-FUNC_ERRORHANDLER(error_handler) {
-    fprintf(stderr, "[error] %s\n", msg);
-    return 1;
+/* Only async-signal-safe calls here. */
+static void sig_term_handler(int signum)
+{
+    (void)signum;
+    if (packetbl_pidfile != NULL) {
+        unlink(packetbl_pidfile);
+    }
+    _exit(EXIT_SUCCESS);
 }
 
+static void catch_sigterm(void)
+{
+    struct sigaction sa;
 
-void sig_term_handler(int signum, siginfo_t *info, void *ptr) { 
-    logmsg(0, LOG_INFO, "Terminating %s",packetbl_pidfile);
-    unlink (packetbl_pidfile);
-    exit(EXIT_SUCCESS);
-}
-
-void catch_sigterm() {
-    static struct sigaction _sigact;
-    memset(&_sigact, 0, sizeof(_sigact));
-    _sigact.sa_sigaction = sig_term_handler;
-    _sigact.sa_flags = SA_SIGINFO;
-    sigaction(SIGTERM, &_sigact, NULL);
+    memset(&sa, 0, sizeof(sa));
+    sa.sa_handler = sig_term_handler;
+    sigemptyset(&sa.sa_mask);
+    sigaction(SIGTERM, &sa, NULL);
+    sigaction(SIGINT, &sa, NULL);
 }
 
 /*
- * Log an error to the syslog or to stderr
+ * Log to syslog and, with a debug level above "debug", to stdout.
  */
-void logmsg(const int debug, const int priority, const char *fmt, ...) {
-    char    buf[MAXBUF + 1];
+void logmsg(const int debug, const int priority, const char *fmt, ...)
+{
+    char buf[MAXBUF + 1];
     va_list ap;
 
     buf[MAXBUF] = '\0';
     va_start(ap, fmt);
     vsnprintf(buf, MAXBUF, fmt, ap);
     va_end(ap);
-    if (debug >= 0) {
-        if(conf.debug > debug) {
-            printf("%s\n", buf);
-        }
+    if (debug >= 0 && conf.debug > debug) {
+        printf("%s\n", buf);
     }
 
     if (conf.log_level >= priority) {
@@ -311,23 +241,33 @@ void logmsg(const int debug, const int priority, const char *fmt, ...) {
     }
 }
 
-
-/*
- * SYNOPSIS:
- *   void daeomize(void);
- *
- * NOTES:
- *   This function accomplishes everything needed to become a daemon.
- *   Including closing standard in/out/err and forking.
- *   It returns nothing, on failure the program must abort.
- *
- */
-void daemonize(void) {
-
-    pid_t pid;
+static void write_pidfile(pid_t pid)
+{
     FILE *pidf;
 
-    chdir("/");
+    if (packetbl_pidfile == NULL) {
+        return;
+    }
+    pidf = fopen(packetbl_pidfile, "w");
+    if (!pidf) {
+        logmsg(0, LOG_ERR, "Can't write PID %d to %s", (int)pid, packetbl_pidfile);
+        return;
+    }
+    fprintf(pidf, "%d\n", (int)pid);
+    fclose(pidf);
+}
+
+/*
+ * Become a daemon: close standard in/out/err, start a new session and fork.
+ * The parent writes the child PID to the PID file (-p) and exits.
+ */
+static void daemonize(void)
+{
+    pid_t pid;
+
+    if (chdir("/") != 0) {
+        logmsg(0, LOG_ERR, "chdir(/) failed: %s", strerror(errno));
+    }
 
     close(STDIN_FILENO);
     close(STDOUT_FILENO);
@@ -338,443 +278,291 @@ void daemonize(void) {
     pid = fork();
 
     if (pid > 0) {
-        pidf = fopen ( packetbl_pidfile , "w");
-        if (!pidf) {
-            logmsg(0, LOG_ERR, "Can't write PID %d to %s", (int)pid, packetbl_pidfile);
-        } else {
-            fprintf(pidf, "%d\n", (int)pid);
-            fclose(pidf);
-        }
+        write_pidfile(pid);
         exit(EXIT_SUCCESS);
     }
     if (pid < 0) {
         logmsg(0, LOG_ERR, "Fork failed while daemonizing: %s", strerror(errno));
         exit(EXIT_FAILURE);
     }
-
 }
 
 #ifdef USE_CACHE
-/*
- * SYNOPSIS:
- *   static uint32_t packet_cache_hash(
- *                                     const struct packet_info ip
- *                                    );
- *
- * ARGUMENTS:
- *   struct packet_info ip        Structure containing information about the
- *                                IP address to create the hash.
- *
- * RETURN VALUE:
- *   An integer representing the hash value is returned.  This value *MAY BE*
- *   greater than the size of the hash table, so it should be checked before
- *   use.
- *
- * NOTES:
- *
- * CURRENT IMPLEMENTATION NOTES (do not rely on this for design):
- *   Currently, only the IP portion of the structure is used for computing the
- *   hash.
- *   The current implementation will never return a value greater than 21675
- *   so having a hash table larger than that would be wasteful.
- *
- */
-static uint32_t packet_cache_hash(const struct packet_info ip) {
-    uint32_t hash = 0;
+/* Hash of the address; at most 21675, reduced modulo the cache size. */
+static uint32_t packet_cache_hash(const struct packet_info *ip)
+{
+    uint32_t hash;
 
-    hash = ip.b1 << 6;
-    hash += ip.b2 << 4;
-    hash += ip.b3 << 2;
-    hash += ip.b4;
+    hash = (uint32_t)ip->b1 << 6;
+    hash += (uint32_t)ip->b2 << 4;
+    hash += (uint32_t)ip->b3 << 2;
+    hash += ip->b4;
     return hash;
 }
 
-
-/*
- * SYNOPSIS:
- *   void packet_cache_clear(void);
- *
- * ARGUMENTS:
- *   (none)
- *
- * RETURN VALUE:
- *   (none)
- *
- * NOTES:
- *   This function must succeed even if "packet_cache" is NULL.
- *   This function initializes the values inside the previously allocated
- *   "packet_cache" array to safe values so that we may check entries
- *   safely.
- *
- */
-void packet_cache_clear(void) {
+static void packet_cache_clear(void)
+{
     uint32_t i;
 
-    if (packet_cache==NULL) return;
+    if (packet_cache == NULL) return;
 
-    for (i=0; i<packet_cache_len; i++) {
+    for (i = 0; i < packet_cache_len; i++) {
         packet_cache[i].ipaddr = 0;
         packet_cache[i].action = NF_ACCEPT;
         packet_cache[i].expires = 0;
     }
+}
 
-    return;
+static uint32_t packet_info_to_ip(const struct packet_info *ip)
+{
+    return ((uint32_t)ip->b1 << 24) | ((uint32_t)ip->b2 << 16)
+        | ((uint32_t)ip->b3 << 8) | (uint32_t)ip->b4;
 }
 #endif
 
 /*
- * SYNOPSIS:
- *   static uint32_t packet_info_to_ip(
- *                                     const struct packet_info ip
- *                                    );
- *
- * ARGUMENTS:
- *   struct packet_info ip        Structure containing IP fields to convert to
- *                                a 32bit unsigned integer.
- *
- * RETURN VALUE:
- *   This function returns a 32bit unsigned integer that represents a
- *   "one-to-one" mapping of IP octets and integer addresses, it will not
- *   overlap, therefore.
- *
- * NOTES:
- *
+ * Decide NF_ACCEPT or NF_DROP for one IPv4 source address: cache, static
+ * whitelist, static blacklist, DNS whitelists, DNS blacklists, fallthrough.
  */
-static uint32_t packet_info_to_ip(const struct packet_info ip) {
-    return ((ip.b1 & 0xff) << 24) | 
-        ((ip.b2 & 0xff) << 16) | 
-        ((ip.b3 & 0xff) << 8) | 
-        (ip.b4 & 0xff);
-}
-
-/*
- * SYNOPSIS:
- *   int packet_check_ip(
- *                       const struct packet_info ip
- *                      );
- *
- * ARGUMENTS:
- *   struct packet_info ip        Structure containing information about
- *                                packet to check.
- *
- * RETURN VALUE:
- *   "packet_check_ip" returns an action to supply to "pbl_set_verdict".
- *   Currently, it will be one of NF_DROP or NF_ACCEPT but other values should
- *   be accounted for.  The supplied information is checked against the
- *   configued DNS RBLs and Whitelists to determine the appropriate action.
- *
- * NOTES:
- *   This function may return stale entries due to caching.
- *   This function MUST continue to work if "packet_cache" is NULL.
- *
- */
-int packet_check_ip(const struct packet_info ip) {
-
-    int retval = NF_ACCEPT;
-    struct pbl_stat_info *statics_pointer = &statistics; 
+static int packet_check_ip(const struct packet_info *ip)
+{
+    int retval;
+    char ipstr[IPSTR_LEN];
 #ifdef USE_CACHE
-    uint32_t ipaddr_check;
+    uint32_t ipaddr_check = packet_info_to_ip(ip);
     uint32_t cache_hash = 0;
-    time_t currtime;
-    char *actionstr;
+    time_t currtime = time(NULL);
+    int cached = -1;
 
-    currtime = time(NULL);
-
-
-    ipaddr_check = packet_info_to_ip(ip);
-    if (packet_cache_len > 0) {
+    if (packet_cache != NULL && packet_cache_len > 0) {
         cache_hash = packet_cache_hash(ip) % packet_cache_len;
+        pthread_mutex_lock(&lock_cache);
+        if (packet_cache[cache_hash].ipaddr == ipaddr_check
+                && packet_cache[cache_hash].expires > currtime) {
+            cached = packet_cache[cache_hash].action;
+        }
+        pthread_mutex_unlock(&lock_cache);
     }
 
-    if (cache_hash>0 && cache_hash<packet_cache_len && packet_cache != NULL) {
-        if (packet_cache[cache_hash].ipaddr==ipaddr_check 
-                && packet_cache[cache_hash].expires>currtime) {
-            get_ip_string(&ip);
-            retval = packet_cache[cache_hash].action;
-            switch (retval) {
-                case NF_DROP:
-                    actionstr="reject";
-                    statics_pointer->cachereject++;
-                    break;
-                case NF_ACCEPT:
-                    actionstr="accept";
-                    statics_pointer->cacheaccept++;
-                    break;
-                default:
-                    actionstr="???";
-                    break;
-            }
-            if (!conf.quiet) {
-                logmsg(0, LOG_INFO, "[Found in cache (%s)] [%s]", actionstr, msgbuf);
-            }
-            return retval;
+    if (cached != -1) {
+        pbl_ip_string(ip, ipstr, sizeof(ipstr));
+        if (cached == NF_DROP) {
+            STAT_INC(cachereject);
+        } else {
+            STAT_INC(cacheaccept);
         }
+        if (!conf.quiet) {
+            logmsg(0, LOG_INFO, "[Found in cache (%s)] [%s]",
+                   cached == NF_DROP ? "reject" : "accept", ipstr);
+        }
+        return cached;
     }
 #endif
 
-    /* the get_ip_string is set AFTER the check_packet_*
-     * calls because of the possibility they could screw with
-     * msgbuf.  They shouldn't, really, but better safe than
-     * sorry, at least for now. */
+    pbl_ip_string(ip, ipstr, sizeof(ipstr));
 
-    if (check_packet_list(&ip, whitelist) == 1) {
-        get_ip_string(&ip);
+    switch (pbl_static_verdict(ip, whitelist, blacklist)) {
+    case PBL_LIST_WHITELIST:
         if (!conf.quiet) {
-            logmsg(0, LOG_NOTICE, "[accept whitelist] [%s]", msgbuf);
+            logmsg(0, LOG_NOTICE, "[accept whitelist] [%s]", ipstr);
         }
-        statics_pointer->whitelisthits++;
-        retval=NF_ACCEPT;
-
-    } else
-        if (check_packet_list(&ip, blacklist) == 1) {
-            get_ip_string(&ip);
+        STAT_INC(whitelisthits);
+        retval = NF_ACCEPT;
+        break;
+    case PBL_LIST_BLACKLIST:
+        if (!conf.quiet) {
+            logmsg(0, LOG_NOTICE, "[reject blacklist] [%s]", ipstr);
+        }
+        STAT_INC(blacklisthits);
+        retval = NF_DROP;
+        break;
+    default:
+        if (check_packet_dnsbl(ip, whitelistbl) == 1) {
             if (!conf.quiet) {
-                logmsg(0, LOG_NOTICE, "[reject blacklist] [%s]", msgbuf);
+                logmsg(0, LOG_NOTICE, "[accept dnsbl] [%s]", ipstr);
             }
-            statics_pointer->blacklisthits++;
-            retval=NF_DROP;
-
-        } else
-            if (check_packet_dnsbl(&ip, whitelistbl) == 1) {
-                get_ip_string(&ip);
-                if (!conf.quiet) {
-                    logmsg(0, LOG_NOTICE, "[accept dnsbl] [%s]", msgbuf);
-                }
-                statics_pointer->whitelistblhits++;
-                retval=NF_ACCEPT;
-
-
-            } else
-                if (check_packet_dnsbl(&ip, blacklistbl) == 1) {
-                    get_ip_string(&ip);
-                    if (!conf.quiet) {
-                        logmsg(0, LOG_NOTICE, "[reject dnsbl] [%s]", msgbuf);
-                    }
-                    statics_pointer->blacklistblhits++;
-                    retval=NF_DROP;
-
-                } else {
-                    get_ip_string(&ip);
-                    if (conf.default_accept == 1) {
-                        if (!conf.quiet) {
-                            logmsg(0, LOG_INFO, "[accept fallthrough] [%s]", msgbuf);
-                        }
-                        retval=NF_ACCEPT;
-
-                    } else {
-                        if (!conf.quiet) {
-                            logmsg(0, LOG_INFO, "[reject fallthrough] [%s]", msgbuf);
-                        }
-                        retval=NF_DROP;
-
-                    }
-                    statics_pointer->fallthroughhits++;
-                }
+            STAT_INC(whitelistblhits);
+            retval = NF_ACCEPT;
+        } else if (check_packet_dnsbl(ip, blacklistbl) == 1) {
+            if (!conf.quiet) {
+                logmsg(0, LOG_NOTICE, "[reject dnsbl] [%s]", ipstr);
+            }
+            STAT_INC(blacklistblhits);
+            retval = NF_DROP;
+        } else {
+            retval = conf.default_accept == 1 ? NF_ACCEPT : NF_DROP;
+            if (!conf.quiet) {
+                logmsg(0, LOG_INFO, "[%s fallthrough] [%s]",
+                       retval == NF_ACCEPT ? "accept" : "reject", ipstr);
+            }
+            STAT_INC(fallthroughhits);
+        }
+        break;
+    }
 
 #ifdef USE_CACHE
-    pthread_mutex_lock(&lock_cache);
-    /* Put current action into the cache. */
-    if (packet_cache != NULL) {
+    if (packet_cache != NULL && packet_cache_len > 0) {
+        pthread_mutex_lock(&lock_cache);
         packet_cache[cache_hash].ipaddr = ipaddr_check;
         packet_cache[cache_hash].action = retval;
         packet_cache[cache_hash].expires = currtime + packet_cache_ttl;
+        pthread_mutex_unlock(&lock_cache);
     }
-    pthread_mutex_unlock(&lock_cache);
 #endif
 
     return retval;
 }
 
+/* Worker thread: look up one packet and give its verdict. */
+static void *pbl_worker(void *arguments)
+{
+    struct thr_arg *arg = arguments;
+    struct packet_info ip = arg->ip;
+    struct nfq_q_handle *qh = arg->queue_handle;
+    uint32_t id = arg->id;
+    int ret;
 
-void pbl_callback( void*arguments ) {
+    free(arg);
 
-    int ret=0;
+    logmsg(3, LOG_DEBUG, "Thread opened [%d]", pbl_slot_count(&thread_slots));
 
-    if (conf.debug>3) {
-        pthread_mutex_lock(&lock_count);
-        thread_count++;
-        logmsg(3, LOG_DEBUG, "Thread openned [%d]", thread_count);
-        pthread_mutex_unlock(&lock_count);
+    ret = packet_check_ip(&ip);
+    if (ret != NF_DROP) {
+        ret = NF_ACCEPT;
     }
+    logmsg(2, LOG_DEBUG, "Got packet from %u.%u.%u.%u: %d",
+           ip.b1, ip.b2, ip.b3, ip.b4, ret);
+    pbl_set_verdict(qh, id, (unsigned int)ret);
 
-    // function parameters 
-    struct packet_info ip;
-    struct nfq_q_handle *qh = ((struct thr_arg *)arguments)->queue_handle;
-    int id = ((struct thr_arg *)arguments)->id;
+    pbl_slot_release(&thread_slots);
+    logmsg(3, LOG_DEBUG, "Thread closed [%d]", pbl_slot_count(&thread_slots));
 
-    memcpy(&ip, &((struct thr_arg *)arguments)->ip, sizeof( struct packet_info ));
-
-    free(arguments);
-    arguments=NULL;
-
-    ret = packet_check_ip(ip);
-
-    if (ret == NF_ACCEPT || ret == NF_DROP) {
-        logmsg(2, LOG_DEBUG, "Got packet from %hhu.%hhu.%hhu.%hhu: %d", ip.b1, ip.b2, ip.b3, ip.b4, ret);
-        pbl_set_verdict(qh, id, ret);
-    }
-
-    if (conf.debug > 3) {
-        pthread_mutex_lock(&lock_count);
-        thread_count--;
-        logmsg(3, LOG_DEBUG, "Thread closed [%d]", thread_count);
-        pthread_mutex_unlock(&lock_count);
-    }
-
-    return;
+    return NULL;
 }
 
-// Create a new thread for the current packet
-static int callback_threads(struct nfq_q_handle *qh, struct nfgenmsg *nfmsg,
-        struct nfq_data *nfa, void *thread_attr) {
+/* At most one "thread limit" message per second under a flood. */
+static void log_thread_limit(void)
+{
+    static time_t last;
+    time_t now = time(NULL);
 
-    // Creating thread parameters
-    struct thr_arg *argp=NULL;
-    int id = 0;
-    int ret=0;
-    struct nfqnl_msg_packet_hdr *ph=NULL;
-#if NETFILTERQUEUE_VERSION_NUMBER == 0
-    char *nfdata=NULL;
-#else
-    unsigned char *nfdata=NULL;
-#endif
+    if (now != __atomic_load_n(&last, __ATOMIC_RELAXED)) {
+        __atomic_store_n(&last, now, __ATOMIC_RELAXED);
+        logmsg(0, LOG_WARNING, "Thread limit (Threadmax %d) reached. Accepting packets.",
+               conf.threads_max);
+    }
+}
+
+/*
+ * NFQUEUE callback, runs in the main thread: parse the packet and hand it to
+ * a new worker thread. Every path gives the packet a verdict.
+ */
+static int callback_threads(struct nfq_q_handle *qh, struct nfgenmsg *nfmsg,
+                            struct nfq_data *nfa, void *data)
+{
+    struct nfqnl_msg_packet_hdr *ph;
+    struct thr_arg *argp;
     struct packet_info ip;
+    struct pbl_filter_opts opts;
+    unsigned char *payload = NULL;
+    pthread_t tid;
+    uint32_t id;
+    int plen, ret;
+
+    (void)nfmsg;
+    (void)data;
 
     ph = nfq_get_msg_packet_hdr(nfa);
-    if (ph != NULL ) {
-        id = ntohl(ph->packet_id);
+    if (ph == NULL) {
+        logmsg(0, LOG_ERR, "Queued message without packet header");
+        return 0;
     }
+    id = ntohl(ph->packet_id);
 
-    ret = nfq_get_payload(nfa, &nfdata);
-    /* what return codes here? */
-
-    ret = get_packet_info( nfdata, &ip);
-    pthread_mutex_unlock(&lock_queue);
-    if (ret == -1) {
+    plen = nfq_get_payload(nfa, &payload);
+    if (plen < 0) {
         pbl_set_verdict(qh, id, NF_ACCEPT);
         logmsg(0, LOG_ERR, "Error reading packet. Accepting packet.");
-        return 1;
+        return 0;
     }
 
-    if (conf.threads_max) {
-        pthread_mutex_lock(&lock_count);
-        if ( thread_count > conf.threads_max ){
-            pthread_mutex_unlock(&lock_count);
-            pbl_set_verdict(qh, id, NF_ACCEPT);
-            logmsg(0, LOG_ERR, "Thread queue full. Accepting packet.");
-            return 1;
-        }
-        pthread_mutex_unlock(&lock_count);
+    opts.allow_non25 = conf.allow_non25;
+    opts.allow_nonsyn = conf.allow_nonsyn;
+    ret = pbl_parse_packet(payload, (size_t)plen, &opts, &ip);
+    if (ret != PBL_PKT_CHECK) {
+        pbl_set_verdict(qh, id, NF_ACCEPT);
+        logmsg(1, LOG_DEBUG, "Packet not checked (%s). Accepting packet.",
+               ret == PBL_PKT_NOT_IPV4 ? "not IPv4" :
+               ret == PBL_PKT_TRUNCATED ? "truncated" : "filtered");
+        return 0;
     }
 
-    if((argp = malloc(sizeof(struct thr_arg))) == NULL) {
+    if (!pbl_slot_acquire(&thread_slots)) {
+        pbl_set_verdict(qh, id, NF_ACCEPT);
+        log_thread_limit();
+        return 0;
+    }
+
+    argp = malloc(sizeof(*argp));
+    if (argp == NULL) {
+        pbl_slot_release(&thread_slots);
         pbl_set_verdict(qh, id, NF_ACCEPT);
         logmsg(0, LOG_ERR, "thr_arg malloc");
-        return 1;
+        return 0;
     }
-
     argp->queue_handle = qh;
     argp->id = id;
-    memcpy(&argp->ip, &ip, sizeof( struct packet_info ));
+    argp->ip = ip;
 
-    if ( pthread_create( ((struct thr_parameters  *)thread_attr)->thr, ( (struct thr_parameters  *)thread_attr)->thr_attr, (void *)&pbl_callback, (void *)argp) != 0 ) {
+    ret = pthread_create(&tid, &thr_attr, pbl_worker, argp);
+    if (ret != 0) {
         free(argp);
+        pbl_slot_release(&thread_slots);
         pbl_set_verdict(qh, id, NF_ACCEPT);
-        logmsg(0, LOG_ERR, "Error creating thread: %d.",thread_count);
+        logmsg(0, LOG_ERR, "Error creating thread (%d alive): %s",
+               pbl_slot_count(&thread_slots), strerror(ret));
     }
     return 0;
 }
 
 /*
- * SYNOPSIS:
- *   static void pbl_set_verdict(
- *                               const struct PBL_HANDLE *h,
- *                               ipq_id_t id,
- *                               unsigned int verdict
- *                              );
- *
- * ARGUMENTS:
- *   struct PBL_HANDLE *h         IP Queue handle, must not be NULL
- *   ipq_id_t id                  XXX: Id ???
- *   unsigned int verdict         Verdict to assign this packet in the queue.
- *
- * RETURN VALUE:
- *   (none)
- *
- * NOTES:
- *   This function calls ipq_set_verdict() to the appropriate "verdict"
- *   It must be able to handle the condition where "conf.dryrun" is set
- *   causing all "verdict" values to be treated as NF_ACCEPT regardless
- *   of their actual value.
- *
+ * Give a verdict. Verdicts are sent from many threads over the one netlink
+ * socket, so they are serialized. DryRun turns every verdict into NF_ACCEPT.
  */
-static void pbl_set_verdict(struct PBL_HANDLE *h, PBL_ID_T id, unsigned int verdict) {
+static void pbl_set_verdict(struct nfq_q_handle *h, uint32_t id, unsigned int verdict)
+{
     pthread_mutex_lock(&lock_queue);
     if (conf.dryrun == 1) {
-        SET_VERDICT(h, id, NF_ACCEPT, 0, NULL);
-    } else {
-        SET_VERDICT(h, id, verdict, 0, NULL);
+        verdict = NF_ACCEPT;
+    }
+    if (nfq_set_verdict(h, id, verdict, 0, NULL) < 0) {
+        logmsg(1, LOG_ERR, "nfq_set_verdict failed for packet %u", id);
     }
     pthread_mutex_unlock(&lock_queue);
 }
 
-/*
- * SYNOPSIS:
- *   int main(
- *            int argc,
- *            char **argv
- *           );
- *
- * ARGUMENTS:
- *   int argc                     "Argument Count," number of valid elements
- *                                in the "argv" array too.
- *   char **argv                  "Argument Vector," array of pointers to the
- *                                arguments passed to this process.
- *
- * RETURN VALUE:
- *   This function should never return, since we are a daemon.  The parent
- *   process exits with success (EXIT_SUCCESS) from daemonize();
- *
- * NOTES:
- *   This is the function that should be called before any others, it does
- *   many important initialization routines (reading configuration file,
- *   setting up the IP Queue routines, system logging, etc) and provides
- *   the main loop where packets are read and processed.
- *
- */
-int main(int argc, char **argv) {
-
-    struct PBL_HANDLE *handle=NULL;
-    char buf[BUFFERSIZE];
-    struct nfq_handle *h;
-    struct nfnl_handle *nh;
-    int fd;
+static void nfqueue_hint(void)
+{
     struct stat fbuf;
+
+    if (stat("/proc/net/netfilter/nfnetlink_queue", &fbuf) != 0 && errno == ENOENT) {
+        fprintf(stderr, "Please make sure you have\ncompiled a kernel with the Netfilter QUEUE target built in, or loaded the appropriate module (nfnetlink_queue).\n");
+        logmsg(-1, LOG_ERR, "nfnetlink_queue is not available (modprobe nfnetlink_queue)");
+    }
+}
+
+int main(int argc, char **argv)
+{
+    static char buf[BUFFERSIZE] __attribute__((aligned));
+    struct nfq_q_handle *handle = NULL;
+    struct nfq_handle *h;
+    int fd;
     int rv;
-
-    pthread_attr_t    thr_attr;
-    pthread_t            thr;
-
-#ifdef USE_NF_FAILOPEN
     uint32_t flags = NFQA_CFG_F_FAIL_OPEN;
     uint32_t mask = NFQA_CFG_F_FAIL_OPEN;
-#endif
 
-    struct thr_parameters  new_thr_arg;
-    new_thr_arg.thr = &thr;
-    new_thr_arg.thr_attr = &thr_attr;
-    thread_count=0;
-
-    pthread_mutex_init(&lock_count, NULL);
-
-    // debug level
     conf.debug = 0;
     conf.threads_max = 0;
-
-    if (stat("/proc/net/netfilter/nfnetlink_queue", &fbuf) == ENOENT) {
-        fprintf(stderr, "Please make sure you have\ncompiled a kernel with the Netfilter QUEUE target built in, or loaded the appropriate module.\n");
-        exit(EXIT_FAILURE);
-    }
 
     catch_sigterm();
 
@@ -784,25 +572,29 @@ int main(int argc, char **argv) {
     /* Parse our configuration data. */
     parse_config();
 
-    if (conf.dryrun == 1 && conf.log_level<5) {
-        conf.log_level=5;
+    if (conf.dryrun == 1 && conf.log_level < 5) {
+        conf.log_level = 5;
     }
 
     openlog("packetbl", LOG_PID, conf.log_facility);
 
-    if ( arg_debug ) {
-        conf.debug=arg_debug;
+    if (arg_debug) {
+        conf.debug = arg_debug;
     }
 
-    if ( arg_quiet == 1 ) {
+    if (arg_quiet == 1) {
         conf.quiet = 1;
     }
+
+    thread_slots.max = conf.threads_max;
 
     logmsg(0, LOG_DEBUG, "Debug level %d", conf.debug);
     logmsg(0, LOG_DEBUG, "Linking to queue %d", conf.queueno);
 
-    if (conf.debug == 0) {
+    if (conf.debug == 0 && !arg_foreground) {
         daemonize();
+    } else {
+        write_pidfile(getpid());
     }
 
 #ifdef USE_SOCKSTAT
@@ -811,9 +603,10 @@ int main(int argc, char **argv) {
 
 #ifdef USE_CACHE
     if (packet_cache_len > 0) {
-        /* Allocate space for the packet cache if a positive number of
-           elements is requested. */
         packet_cache = malloc(sizeof(*packet_cache) * packet_cache_len);
+        if (packet_cache == NULL) {
+            logmsg(0, LOG_ERR, "Cannot allocate the cache, running without it");
+        }
     } else {
         packet_cache = NULL;
     }
@@ -821,16 +614,16 @@ int main(int argc, char **argv) {
     packet_cache_clear();
 #endif
 
-    /* thread stuff */
     pthread_attr_init(&thr_attr);
     pthread_attr_setdetachstate(&thr_attr, PTHREAD_CREATE_DETACHED);
 
-    // initializing nfqueue
     logmsg(2, LOG_DEBUG, "Creating nfq handle...");
     if ((h = nfq_open()) == NULL) {
         logmsg(1, LOG_ERR, "Couldn't create nfq handle: %s", strerror(errno));
+        nfqueue_hint();
         exit(EXIT_FAILURE);
     }
+    /* nfq_(un)bind_pf are no-ops on Linux >= 3.8; kept for older kernels. */
     logmsg(2, LOG_DEBUG, "unbinding nfq handle...");
     if (nfq_unbind_pf(h, AF_INET) < 0) {
         logmsg(1, LOG_ERR, "Couldn't unbind nf_queue handler for AF_INET");
@@ -838,36 +631,30 @@ int main(int argc, char **argv) {
     }
     logmsg(2, LOG_DEBUG, "binding nfq handle...");
     if (nfq_bind_pf(h, AF_INET) < 0) {
-        logmsg(1, LOG_ERR, "Couldn't bind ns_queue handler for AF_INET");
+        logmsg(1, LOG_ERR, "Couldn't bind nf_queue handler for AF_INET");
+        nfqueue_hint();
         exit(EXIT_FAILURE);
     }
     logmsg(2, LOG_DEBUG, "creating queue...");
-    if ((handle = nfq_create_queue(h, conf.queueno, &callback_threads, (void*)&new_thr_arg)) == NULL) {
-        logmsg(1, LOG_ERR, "nfq_create_queue failed");
+    if ((handle = nfq_create_queue(h, (uint16_t)conf.queueno, &callback_threads, NULL)) == NULL) {
+        logmsg(1, LOG_ERR, "nfq_create_queue failed: %s", strerror(errno));
+        nfqueue_hint();
         exit(EXIT_FAILURE);
     }
 
-#ifdef USE_NF_FAILOPEN
+    /* Fail open: the kernel accepts packets when the queue is full. */
     logmsg(2, LOG_DEBUG, "Configuring fail-open flag...");
-    // Accept packet if queue is full
     if (nfq_set_queue_flags(handle, mask, flags) == -1) {
-        logmsg(1, LOG_ERR, "nfq_set_queue_flags failed");
-        exit(EXIT_FAILURE);
+        logmsg(1, LOG_WARNING, "nfq_set_queue_flags(FAIL_OPEN) failed");
     }
-#endif
 
-    if ((PBL_SET_MODE(handle, PBL_COPY_PACKET, BUFFERSIZE)) == -1) {
-        logmsg(1, LOG_ERR, "ipq_set_mode error: %s", PBL_ERRSTR);
-        if (errno == 111) {
-            logmsg(0, LOG_ERR, "try loading the ip_queue module");
-        }
+    if (nfq_set_mode(handle, NFQNL_COPY_PACKET, PBL_COPY_RANGE) == -1) {
+        logmsg(1, LOG_ERR, "nfq_set_mode error: %s", strerror(errno));
         exit(EXIT_FAILURE);
     }
 
-    // configure a queue size
-    if (conf.queue_size)
-    {
-        if ( nfq_set_queue_maxlen ( handle, conf.queue_size ) ) {
+    if (conf.queue_size) {
+        if (nfq_set_queue_maxlen(handle, (uint32_t)conf.queue_size)) {
             logmsg(1, LOG_ERR, "nfq_set_queue_maxlen");
             exit(EXIT_FAILURE);
         }
@@ -875,996 +662,453 @@ int main(int argc, char **argv) {
 
     logmsg(1, LOG_INFO, "packetbl started successfully");
 
-    /* main packet processing loop.  This loop should never terminate
-     * unless a signal is received or some other unforeseen thing
-     * happens.
-     */
+    /* Main packet processing loop: ends only on a signal. The callback runs
+     * here and gives verdicts through pbl_set_verdict(). */
+    fd = nfq_fd(h);
+    logmsg(2, LOG_DEBUG, "Entering main loop.");
     while (1) {
-
-        nh = nfq_nfnlh(h);
-        fd = nfnl_fd(nh);
-        logmsg(2, LOG_DEBUG, "Entering main loop.");
-
-        while ((rv = recv(fd, buf, sizeof(buf), 0)) > 0) {
-            if (rv>0)
-            {
-                pthread_mutex_lock(&lock_queue);
-                logmsg(2, LOG_DEBUG, "Handling a packet");
-                nfq_handle_packet(h, buf, rv);
-                logmsg(2, LOG_DEBUG, "End handling a packet");
-            }
-            logmsg(2, LOG_DEBUG, "Packet got.");
-            statistics.totalpackets++;
+        rv = (int)recv(fd, buf, sizeof(buf), 0);
+        if (rv > 0) {
+            STAT_INC(totalpackets);
+            nfq_handle_packet(h, buf, rv);
+            continue;
         }
+        if (rv < 0 && errno == ENOBUFS) {
+            /* The kernel dropped (fail-open: accepted) messages. */
+            logmsg(1, LOG_WARNING, "NFQUEUE receive buffer overrun");
+            continue;
+        }
+        if (rv < 0 && errno == EINTR) {
+            continue;
+        }
+        logmsg(0, LOG_ERR, "recv on the queue failed: %s", rv < 0 ? strerror(errno) : "closed");
+        sleep(1);
     }
-
 }
 
 /*
- * SYNOPSIS:
- *   int get_packet_info(
- *                       ipq_packet_msg_t *packet,
- *                       struct packet_info *ip
- *                      );
- *
- * ARGUMENTS:
- *  ipq_packet_msg_t *packet      IP Queue supplied packet headers
- *  struct packet_info *ip        Structure to be filled in.
- *
- * RETURN VALUE:
- *   0 is returned on success, non-zero indicates that the packet could not
- *   be properly processed (i.e., it's off the wrong protocol or version).
- *
- * NOTES:
- *   This function fills in the previously allocated "ip" parameter with
- *   data from the "packet" parameter.
- *
+ * Parse the configuration file. Aborts the program when it is unreadable,
+ * so it is only called during start-up.
  */
-#if NETFILTERQUEUE_VERSION_NUMBER == 0
-int get_packet_info(char *payload, struct packet_info *ip) {
-#else
-    int get_packet_info(unsigned char *payload, struct packet_info *ip) {
-#endif
+void parse_config(void)
+{
+    configfile_t *configfilehandle;
+    struct bl_context context;
 
-        int version;
-        int ip_header_length, header_size;
+    memset(&context, 0, sizeof(context));
 
-        if (ip == NULL || payload == NULL) {
-            return -1;
-        }
-
-        ip->s_port = 0;
-        ip->d_port = 0;
-
-        /* Get IP Version        Byte 1 of IP Header */
-        version = payload[0] & 0xF0;
-        version >>= 4;
-        /* Get IP Header length        Byte 2 of IP Header
-         * Header length is usually 20, or 5 32-bit words */
-        ip_header_length = payload[0] & 0x0F;
-        header_size = ip_header_length * 4;
-
-        /* We're not handling IPV6 packets yet.  I'll probably rewrite
-         * this whole damned thing in C++ first. */
-        if (version != 4) {
-            return -1;
-        }
-
-        /* IP Address            Bytes 13 - 16 of IP header */
-        ip->b1 = payload[12];
-        ip->b2 = payload[13];
-        ip->b3 = payload[14];
-        ip->b4 = payload[15];
-
-        /* Source Port            Bytes 21 - 22 of IP Header
-         *                Bytes 1 - 2 of TCP Header */
-        ip->s_port = payload[header_size] * 256;
-        ip->s_port += payload[header_size + 1];
-
-        /* Destination Port        Bytes 23 - 24 of IP Header
-         *                Bytes 3 - 4 of TCP Header */
-        ip->d_port = payload[header_size + 2] * 256;
-        ip->d_port += payload[header_size + 3];
-
-        /* TCP Flags            Byte 14 of TCP header
-         *                Last six bits
-         * We're only interested at present in the SYN Flag.
-         * But there's no reason not to copy all of them, the operation
-         * would take pretty much the same time anyway. */
-        ip->flags = payload[header_size + 13] & 0x3F;
-
-        /* Returning -1, at present accepts the packet unconditionally. */
-        if (conf.allow_non25 == 0 && ip->d_port != 25) {
-            return -1;
-        }
-
-        if ((conf.allow_nonsyn == 0) && ((ip->flags & TH_SYN) == 0)) {
-            return -1;
-        }
-
-        /* Return success */
-        return 0;
+    configfilehandle = dotconf_create(packetbl_configfile != NULL ? packetbl_configfile : CONFIGFILE,
+                                      options, (void *)&context, CASE_INSENSITIVE);
+    if (!configfilehandle) {
+        fprintf(stderr, "Error opening config file\n");
+        exit(EXIT_FAILURE);
     }
-    /*
-     * SYNOPSIS:
-     * void parse_config( void );
-     *
-     * ARGUMENTS:
-     *   (none)
-     *
-     * RETURN VALUE:
-     *   (none)
-     *
-     * NOTES:
-     *   This function parses the configuration file and sets the appropriate
-     *   global variables.  It may cause the program to abort with a failure
-     *   if the configuration is unreadable or unparsable.  Due to this fact,
-     *   it should only be called during start-up and not from the main loop.
-     *
-     */
-    void parse_config( void ) {
 
-        configfile_t *configfilehandle;
-        struct bl_context context;
-        context.pool = pool_new(NULL);
+    if (dotconf_command_loop(configfilehandle) == 0) {
+        fprintf(stderr, "Error reading configuration file\n");
+        exit(EXIT_FAILURE);
+    }
 
-        if ( packetbl_configfile == NULL ) {
-            configfilehandle = dotconf_create(CONFIGFILE, options, (void *)&context, CASE_INSENSITIVE);
-        } else {
-            configfilehandle = dotconf_create(packetbl_configfile, options, (void *)&context, CASE_INSENSITIVE);
-        }
+    dotconf_cleanup(configfilehandle);
+}
 
-        if (!configfilehandle) {
-            fprintf(stderr, "Error opening config file\n");
+void print_help(void)
+{
+    printf("Usage: packetbl [OPTION]...\n"
+           "  -h\t\t- Show this help\n"
+           "  -f <FILE>\t- Choose a config file\n"
+           "  -q\t\t- Run the binary in quiet mode, packetbl does not log the verdict\n"
+           "  -p <FILE>\t- Set a PID file\n"
+           "  -F\t\t- Stay in the foreground (systemd Type=simple)\n"
+           "  -V\t\t- Show packetbl version\n"
+           "  -d <level>\t- Run packetbl with a debug level (stays in the foreground)\n");
+}
+
+/*
+ * Parse the command line. Errors abort the program.
+ */
+void parse_arguments(int argc, char **argv)
+{
+    int ch;
+
+    while ((ch = getopt(argc, argv, "hf:qp:FVd:")) != -1) {
+        switch (ch) {
+        case 'h':
+            print_help();
+            exit(EXIT_SUCCESS);
+        case 'q':
+            arg_quiet = 1;
+            break;
+        case 'V':
+            printf("%s\n", PACKAGE_VERSION);
+            exit(EXIT_SUCCESS);
+        case 'F':
+            arg_foreground = 1;
+            break;
+        case 'f':
+            packetbl_configfile = optarg;
+            if (access(packetbl_configfile, F_OK) == -1) {
+                printf("The configuration file %s doesn't exist\n", packetbl_configfile);
+                exit(EXIT_FAILURE);
+            }
+            break;
+        case 'p':
+            packetbl_pidfile = optarg;
+            if (access(packetbl_pidfile, F_OK) != -1) {
+                printf("The pid file %s already exist\n", packetbl_pidfile);
+                exit(EXIT_FAILURE);
+            }
+            break;
+        case 'd':
+            arg_debug = atoi(optarg);
+            break;
+        case '?':
+        default:
+            print_help();
             exit(EXIT_FAILURE);
         }
+    }
+}
 
-        if (dotconf_command_loop(configfilehandle) == 0) {
-            fprintf(stderr, "Error reading configuration file\n");
+static DOTCONF_CB(common_section_close)
+{
+    struct bl_context *context = (struct bl_context *)ctx;
+
+    (void)cmd;
+    return context->current_end_token;
+}
+
+static DOTCONF_CB(toggle_option)
+{
+    (void)ctx;
+
+    if (strcasecmp(cmd->name, "fallthroughaccept") == 0) {
+        conf.default_accept = cmd->data.value;
+        return NULL;
+    }
+    if (strcasecmp(cmd->name, "allownonport25") == 0) {
+        conf.allow_non25 = cmd->data.value;
+        return NULL;
+    }
+    if (strcasecmp(cmd->name, "dryrun") == 0) {
+        conf.dryrun = cmd->data.value;
+        return NULL;
+    }
+    if (strcasecmp(cmd->name, "allownonsyn") == 0) {
+        conf.allow_nonsyn = cmd->data.value;
+        return NULL;
+    }
+    if (strcasecmp(cmd->name, "queueno") == 0) {
+        if (cmd->data.value < 0 || cmd->data.value > 65535) {
+            logmsg(-1, LOG_ERR, "Error parsing config: queueno must be 0-65535");
             exit(EXIT_FAILURE);
         }
+        conf.queueno = cmd->data.value;
+        return NULL;
+    }
+    if (strcasecmp(cmd->name, "queuesize") == 0) {
+        if (cmd->data.value < 0) {
+            logmsg(-1, LOG_ERR, "Error parsing config: queuesize cannot be a negative value");
+            exit(EXIT_FAILURE);
+        }
+        conf.queue_size = cmd->data.value;
+        return NULL;
+    }
+    if (strcasecmp(cmd->name, "quiet") == 0) {
+        conf.quiet = cmd->data.value;
+        return NULL;
+    }
+    if (strcasecmp(cmd->name, "loglevel") == 0) {
+        if (cmd->data.value < 0) {
+            logmsg(-1, LOG_ERR, "Error parsing config: loglevel cannot be a negative value");
+            exit(EXIT_FAILURE);
+        }
+        if (cmd->data.value > 7) {
+            logmsg(-1, LOG_ERR, "Error parsing config: loglevel cannot be greater than 7");
+            exit(EXIT_FAILURE);
+        }
+        conf.log_level = cmd->data.value;
+        return NULL;
+    }
+    if (strcasecmp(cmd->name, "threadmax") == 0) {
+        if (cmd->data.value < 0) {
+            logmsg(-1, LOG_ERR, "Error parsing config: threadmax cannot be a negative value");
+            exit(EXIT_FAILURE);
+        }
+        conf.threads_max = cmd->data.value;
+        return NULL;
+    }
 
-        dotconf_cleanup(configfilehandle);
-        pool_free(context.pool);
+    if (strcasecmp(cmd->name, "cachettl") == 0) {
+#ifdef USE_CACHE
+        if (cmd->data.value < 0 || cmd->data.value > 65535) {
+            logmsg(0, LOG_ERR, "Error parsing config: cachettl must be 0-65535");
+            exit(EXIT_FAILURE);
+        }
+        packet_cache_ttl = (uint16_t)cmd->data.value;
+#else
+        logmsg(0, LOG_ERR, "Ignoring cache parameter, it is compiled without cache option");
+#endif
+        return NULL;
+    }
+    if (strcasecmp(cmd->name, "cachesize") == 0) {
+#ifdef USE_CACHE
+        if (cmd->data.value < 0) {
+            logmsg(0, LOG_ERR, "Error parsing config: cachesize cannot be a negative value");
+            exit(EXIT_FAILURE);
+        }
+        packet_cache_len = (uint32_t)cmd->data.value;
+#else
+        logmsg(0, LOG_ERR, "Ignoring cache parameter, it is compiled without cache option");
+#endif
+        return NULL;
+    }
 
+    return NULL;
+}
+
+static DOTCONF_CB(facility_option)
+{
+    static const struct { const char *name; int facility; } facilities[] = {
+        {"auth", LOG_AUTH}, {"authpriv", LOG_AUTHPRIV}, {"cron", LOG_CRON},
+        {"daemon", LOG_DAEMON}, {"kern", LOG_KERN}, {"lpr", LOG_LPR},
+        {"mail", LOG_MAIL}, {"news", LOG_NEWS}, {"syslog", LOG_SYSLOG},
+        {"user", LOG_USER}, {"uucp", LOG_UUCP}, {"local0", LOG_LOCAL0},
+        {"local1", LOG_LOCAL1}, {"local2", LOG_LOCAL2}, {"local3", LOG_LOCAL3},
+        {"local4", LOG_LOCAL4}, {"local5", LOG_LOCAL5}, {"local6", LOG_LOCAL6},
+        {"local7", LOG_LOCAL7},
+    };
+    size_t i;
+
+    (void)ctx;
+    for (i = 0; i < sizeof(facilities) / sizeof(facilities[0]); i++) {
+        if (strcasecmp(cmd->data.str, facilities[i].name) == 0) {
+            conf.log_facility = facilities[i].facility;
+            return NULL;
+        }
+    }
+    logmsg(0, LOG_ERR, "Log facility %s is invalid", cmd->data.str);
+    exit(EXIT_FAILURE);
+}
+
+static void list_append(struct config_entry **head, struct config_entry *ce)
+{
+    struct config_entry *tmp;
+
+    if (*head == NULL) {
+        *head = ce;
         return;
     }
+    for (tmp = *head; tmp->next != NULL; tmp = tmp->next)
+        ;
+    tmp->next = ce;
+}
 
-    void print_help ( void ) {
-        printf ("Usage: packetbl [OPTION]...\n\
-                -h\t\t- Show this help    \n\
-                -f <FILE>\t- Choose a config file\n\
-                -q\t\t- Run the binary in quiet mode, packetbl does not log the veredict\n\
-                -p <FILE>\t- Set a PID file \n\
-                -V\t\t- Show packetbl version    \n\
-                -d <level>\t- Run packetbl with a debug level \n");
+static DOTCONF_CB(common_option)
+{
+    struct config_entry *ce;
+
+    (void)ctx;
+
+    ce = calloc(1, sizeof(struct config_entry));
+    if (ce == NULL) {
+        return NULL;
     }
-
-    /*
-     * SYNOPSIS:
-     *   void parse_arguments(
-     *                        int argc,
-     *                        char **argv
-     *                       );
-     *
-     * ARGUMENTS:
-     *   int argc                     "Argument Count," number of valid elements
-     *                                in the "argv" array too.
-     *   char **argv                  "Argument Vector," array of pointers to the
-     *                                arguments to be considered for processing.
-     *
-     * RETURN VALUE:
-     *   (none)
-     *
-     * NOTES:
-     *   Use getopt() to parse passed short arguments.  This should be done after
-     *   parsing the config file, because we might need to override some of its
-     *   settings.  We cannot return sucess or failure, so upon failure we should
-     *   abort the program.
-     *
-     */
-    void parse_arguments(int argc, char **argv) {
-        int ch;
-
-        while ((ch = getopt(argc, argv, "hf:qp:Vd:")) != -1) {
-            switch (ch) {
-                // print packetbl help
-                case 'h':
-                    print_help();
-                    exit(EXIT_SUCCESS);
-                    break;
-                    // no loggin packetbl veredict
-                case 'q':
-                    arg_quiet = 1;
-                    break;
-                    // print packetbl version
-                case 'V':
-                    printf("%s\n", PACKAGE_VERSION);
-                    exit(EXIT_SUCCESS);
-                    break;
-                    // use a specific config file
-                case 'f':
-                    packetbl_configfile = optarg;
-                    // check if the file exists
-                    if( access( packetbl_configfile, F_OK ) == -1 )
-                    {
-                        printf( "The configuration file %s doesn't exist\n", packetbl_configfile );
-                        exit(EXIT_FAILURE);
-                    }
-                    break;
-                case 'p':
-                    packetbl_pidfile = optarg;
-                    // check if the file exists
-                    if( access( packetbl_pidfile, F_OK ) != -1 )
-                    {
-                        printf( "The pid file %s already exist\n", packetbl_pidfile );
-                        exit(EXIT_FAILURE);
-                    }
-                    break;
-                    // add more debug level
-                case 'd':
-                    arg_debug = atoi(optarg);
-                    break;
-                case '?':
-                default:
-                    print_help();
-                    exit(EXIT_FAILURE);
-                    break;
-            }
-        }
-
-        return;
-    }
-
-    DOTCONF_CB(common_section_close) {
-
-        struct bl_context *context = (struct bl_context *)ctx;
-
-        return context->current_end_token;
-    }
-
-    DOTCONF_CB(toggle_option) {
-        if (strcasecmp(cmd->name, "fallthroughaccept") == 0) {
-            conf.default_accept = cmd->data.value;
-            return NULL;
-        }
-        if (strcasecmp(cmd->name, "allownonport25") == 0) {
-            conf.allow_non25 = cmd->data.value;
-            return NULL;
-        }
-        if (strcasecmp(cmd->name, "dryrun") == 0) {
-            conf.dryrun = cmd->data.value;
-            return NULL;
-        }
-        if (strcasecmp(cmd->name, "allownonsyn") == 0) {
-            conf.allow_nonsyn = cmd->data.value;
-            return NULL;
-        }
-        if (strcasecmp(cmd->name, "queueno") == 0) {
-            if (cmd->data.value < 0) {
-                logmsg(-1, LOG_ERR, "Error parsing config: queueno cannot be a negative value\n");
-                exit(EXIT_FAILURE);
-            }
-            conf.queueno = cmd->data.value;
-            return NULL;
-        }    
-        if (strcasecmp(cmd->name, "queuesize") == 0) {
-            if (cmd->data.value < 0) {
-                logmsg(-1, LOG_ERR, "Error parsing config: queuesize cannot be a negative value\n"); 
-                exit(EXIT_FAILURE);
-            }
-            conf.queue_size = cmd->data.value;
-            return NULL;
-        }    
-        if (strcasecmp(cmd->name, "quiet") == 0) {
-            conf.quiet = cmd->data.value;
-            return NULL;
-        }    
-        if (strcasecmp(cmd->name, "loglevel") == 0) {
-            if (cmd->data.value < 0) {
-                logmsg(-1, LOG_ERR, "Error parsing config: loglevel cannot be a negative value\n");
-                exit(EXIT_FAILURE);
-            }
-            if (cmd->data.value > 7) {
-                logmsg(-1, LOG_ERR, "Error parsing config: loglevel cannot be greater than 7\n");
-                exit(EXIT_FAILURE);
-            }
-            conf.log_level = cmd->data.value;
-            return NULL;
-        }    
-        if (strcasecmp(cmd->name, "threadmax") == 0) {
-            if (cmd->data.value < 0) {
-                logmsg(-1, LOG_ERR, "Error parsing config: threadmax cannot be a negative value\n");
-                exit(EXIT_FAILURE);
-            }
-            conf.threads_max = cmd->data.value;
-            return NULL;
-        }    
-
-        if (strcasecmp(cmd->name, "cachettl") == 0) {
-#ifdef USE_CACHE
-            if (cmd->data.value < 0) {
-                logmsg(0, LOG_ERR, "Error parsing config: cachettl cannot be a negative value\n");
-                exit(EXIT_FAILURE);
-            }
-            packet_cache_ttl = cmd->data.value;
-#else
-            logmsg(0, LOG_ERR, "Ignoring cache parameter, it is compiled without cache ouption\n");
-#endif
-            return NULL;
-        }
-        if (strcasecmp(cmd->name, "cachesize") == 0) {
-#ifdef USE_CACHE
-            if (cmd->data.value < 0) {
-                logmsg(0, LOG_ERR, "Error parsing config: cachelen cannot be a negative value\n");
-                exit(EXIT_FAILURE);
-            }
-            packet_cache_len = cmd->data.value;
-#else
-            logmsg(0, LOG_ERR, "Ignoring cache parameter, it is compiled without cache ouption\n");
-#endif
-            return NULL;
-        }
-
+    ce->string = strdup(cmd->data.str);
+    if (ce->string == NULL) {
+        free(ce);
         return NULL;
     }
 
-    DOTCONF_CB(facility_option) {
-
-        if (strcasecmp(cmd->data.str, "auth") == 0) {
-            conf.log_facility = LOG_AUTH;
-        } else if (strcasecmp(cmd->data.str, "authpriv") == 0) {
-            conf.log_facility = LOG_AUTHPRIV;
-        } else if (strcasecmp(cmd->data.str, "cron") == 0) {
-            conf.log_facility = LOG_CRON;
-        } else if (strcasecmp(cmd->data.str, "daemon") == 0) {
-            conf.log_facility = LOG_DAEMON;
-        } else if (strcasecmp(cmd->data.str, "kern") == 0) {
-            conf.log_facility = LOG_KERN;
-        } else if (strcasecmp(cmd->data.str, "lpr") == 0) {
-            conf.log_facility = LOG_LPR;
-        } else if (strcasecmp(cmd->data.str, "mail") == 0) {
-            conf.log_facility = LOG_MAIL;
-        } else if (strcasecmp(cmd->data.str, "news") == 0) {
-            conf.log_facility = LOG_NEWS;
-        } else if (strcasecmp(cmd->data.str, "syslog") == 0) {
-            conf.log_facility = LOG_SYSLOG;
-        } else if (strcasecmp(cmd->data.str, "user") == 0) {
-            conf.log_facility = LOG_USER;
-        } else if (strcasecmp(cmd->data.str, "uucp") == 0) {
-            conf.log_facility = LOG_UUCP;
-        } else if (strcasecmp(cmd->data.str, "local0") == 0) {
-            conf.log_facility = LOG_LOCAL0;
-        } else if (strcasecmp(cmd->data.str, "local1") == 0) {
-            conf.log_facility = LOG_LOCAL1;
-        } else if (strcasecmp(cmd->data.str, "local2") == 0) {
-            conf.log_facility = LOG_LOCAL2;
-        } else if (strcasecmp(cmd->data.str, "local3") == 0) {
-            conf.log_facility = LOG_LOCAL3;
-        } else if (strcasecmp(cmd->data.str, "local4") == 0) {
-            conf.log_facility = LOG_LOCAL4;
-        } else if (strcasecmp(cmd->data.str, "local5") == 0) {
-            conf.log_facility = LOG_LOCAL5;
-        } else if (strcasecmp(cmd->data.str, "local6") == 0) {
-            conf.log_facility = LOG_LOCAL6;
-        } else if (strcasecmp(cmd->data.str, "local7") == 0) {
-            conf.log_facility = LOG_LOCAL7;
-        } else {
-            logmsg(0, LOG_ERR, "Log facility %s is invalid\n", cmd->data.str);
-            exit(EXIT_FAILURE);
-        }
-
-        return NULL;
-    }
-
-    DOTCONF_CB(common_option) {
-
-        struct config_entry *ce, *tmp=NULL;
-#ifdef HAVE_FIREDNS
-        size_t blacklistlen = 0;
-#endif
-
-        ce =  malloc(sizeof(struct config_entry));
-        if (ce == NULL) {
+    if (strcasecmp(cmd->name, "blacklistbl") == 0) {
+        list_append(&blacklistbl, ce);
+    } else if (strcasecmp(cmd->name, "whitelistbl") == 0) {
+        list_append(&whitelistbl, ce);
+    } else if (strcasecmp(cmd->name, "whitelist") == 0 || strcasecmp(cmd->name, "blacklist") == 0) {
+        if (parse_cidr(ce) == -1) {
+            fprintf(stderr, "Error parsing CIDR in %s, ignoring\n", ce->string);
+            free(ce->string);
+            free(ce);
             return NULL;
         }
-
-        ce->string = (char *)strdup(cmd->data.str);
-        ce->next = NULL;
-
-        if (strcasecmp(cmd->name, "blacklistbl") == 0) {
-
-#ifdef HAVE_FIREDNS
-            blacklistlen = strlen(ce->string);
-            if (ce->string[blacklistlen-1] == '.') {
-                ce->string[blacklistlen-1]='\0';
-            }
-#endif
-
-            /* resolution check completely removed.  Will put it back
-             * during config file and architectural revamp. */
-            if (blacklistbl == NULL) {
-                blacklistbl = ce;
-                return NULL;
-            } else {
-                tmp = blacklistbl;
-            }
-        }
-
-        if (strcasecmp(cmd->name, "whitelistbl") == 0) {
-
-#ifdef HAVE_FIREDNS
-            blacklistlen = strlen(ce->string);
-            if (ce->string[blacklistlen-1] == '.') {
-                ce->string[blacklistlen-1]='\0';
-            }
-#endif
-
-            /* resolution check completely removed.  Will put it back
-             * during config file and architectural revamp. */
-            if (whitelistbl == NULL) {
-                whitelistbl = ce;
-                return NULL;
-            } else {
-                tmp = whitelistbl;
-            }
-        }
-
-        if (strcasecmp(cmd->name, "whitelist") == 0) {
-            if (parse_cidr(ce) == -1) {
-                fprintf(stderr, "Error parsing CIDR in %s, ignoring\n",
-                        ce->string);
-                free(ce->string);
-                free(ce);
-                return NULL;
-            }
-            if (whitelist == NULL) {
-                whitelist = ce;
-                return NULL;
-            } else {
-                tmp = whitelist;
-            }
-        }
-
-        if (strcasecmp(cmd->name, "blacklist") == 0) {
-            if (parse_cidr(ce) == -1) {
-                fprintf(stderr, "Error parsing CIDR in %s, ignoring\n",
-                        ce->string);
-                free(ce->string);
-                free(ce);
-                return NULL;
-            }
-            if (blacklist == NULL) {
-                blacklist = ce;
-                return NULL;
-            } else {
-                tmp = blacklist;
-            }
-        }
-
-        while (tmp->next != NULL) {
-            tmp = tmp->next;
-        }
-
-        tmp->next = ce;
-
-        return NULL;
-
+        list_append(strcasecmp(cmd->name, "whitelist") == 0 ? &whitelist : &blacklist, ce);
+    } else {
+        free(ce->string);
+        free(ce);
     }
 
-    DOTCONF_CB(host_section_open) {
+    return NULL;
+}
 
-        struct bl_context *context = (struct bl_context *)ctx;
-        const char *old_end_token = context->current_end_token;
-        int old_override = context->permissions;
-        const char *err = NULL;
+static DOTCONF_CB(host_section_open)
+{
+    struct bl_context *context = (struct bl_context *)ctx;
+    const char *old_end_token = context->current_end_token;
+    int old_override = context->permissions;
+    const char *err = NULL;
 
-        context->permissions |= O_HOSTSECTION;
-        context->current_end_token = end_host;
+    context->permissions |= O_HOSTSECTION;
+    context->current_end_token = end_host;
 
-        while (!cmd->configfile->eof) {
-            err = dotconf_command_loop_until_error(cmd->configfile);
-            if (!err) {
-                err = "</host> is missing";
-                break;
-            }
-
-            if (err == context->current_end_token)
-                break;
-
-            dotconf_warning(cmd->configfile, DCLOG_ERR, 0, err);
+    while (!cmd->configfile->eof) {
+        err = dotconf_command_loop_until_error(cmd->configfile);
+        if (!err) {
+            err = "</host> is missing";
+            break;
         }
 
-        context->current_end_token = old_end_token;
-        context->permissions = old_override;
+        if (err == context->current_end_token)
+            break;
 
-        if (err != end_host)
-            return err;
-
-        return NULL;
-
+        dotconf_warning(cmd->configfile, DCLOG_ERR, 0, err);
     }
 
-    /*
-     * SYNOPSIS:
-     *   int parse_cidr(
-     *                  struct config_entry *ce
-     *                 );
-     *
-     * ARGUMENTS:
-     *   struct config_entry *ce      Structure to be filled in, ->string must
-     *                                be supplied.
-     *
-     * RETURN VALUE:
-     *   On success 0 is returned, non-zero is returned on error.
-     *
-     * NOTES:
-     *   This routine is rather tortured, but it works and is believed
-     *   correct.  Please don't mess with it without a good reason.
-     *
-     */
-    int parse_cidr(struct config_entry *ce) {
+    context->current_end_token = old_end_token;
+    context->permissions = old_override;
 
-        int sep = 0;            // which separator we're on.
-        char *counter, *c1;
-        char number[BUFFERSIZE];
+    if (err != end_host)
+        return err;
 
-        if (ce == NULL) {
-            return -1;
-        }
+    return NULL;
+}
 
-        c1 = ce->string; // initialize state counter
+/*
+ * 1 if "ip" is listed in one of the DNS lists of "list", 0 otherwise
+ * (also when the lookup itself fails).
+ */
+int check_packet_dnsbl(const struct packet_info *ip, const struct config_entry *list)
+{
+    ldns_resolver *res_def = NULL;
+    char lookupbuf[DNSNAME_LEN];
+    double start_req = 0;
+    int found = 0;
 
-        for (counter = ce->string; 
-                (counter - ce->string) < (int)strlen(ce->string); 
-                counter++) {
-            switch (*counter) {
-                case '.':
-                case '/':
-                    // separator
-                    strncpy(number, c1, (int)(counter - c1));
-                    number[(int)(counter - c1)] = '\0';
-                    switch(sep) {
-                        case 0:
-                            ce->ip.b1 = atoi(number);
-                            if (( ce->ip.b1 - 0)< 0 ||
-                                    ce->ip.b1 > 255) {
-                                return -1;
-                            }
-                            break;
-                        case 1:
-                            ce->ip.b2 = atoi(number);
-                            if ((ce->ip.b2 - 0) < 0 ||
-                                    ce->ip.b2 > 255) {
-                                return -1;
-                            }
-                            break;
-                        case 2:
-                            ce->ip.b3 = atoi(number);
-                            if (( ce->ip.b3 - 0) < 0 ||
-                                    ce->ip.b3 > 255) {
-                                return -1;
-                            }
-                            break;
-                        case 3:
-                            ce->ip.b4 = atoi(number);
-                            if ((ce->ip.b4 - 0) < 0 ||
-                                    ce->ip.b4 > 255) {
-                                return -1;
-                            }
-                            break;
-                    }
-                    sep++;
-                    c1 = counter + 1;
-                    break;
-                case '0':
-                case '1':
-                case '2':
-                case '3':
-                case '4':
-                case '5':
-                case '6':
-                case '7':
-                case '8':
-                case '9':
-                    continue;
-                default:
-                    // this character doesn't belong here.
-                    return -1;
-                    break;
-            }
-        }        
-        strncpy (number, c1, (int)(counter - c1));
-        number[(int)(counter - c1)] = '\0';
-        ce->cidr.network = atoi(number);
-
-        ce->cidr.processed = 0;
-        ce->cidr.processed = 0xffffffff << (32 - ce->cidr.network);
-
-        ce->cidr.ip = 0;
-        ce->cidr.ip = ce->ip.b1 << 24;
-        ce->cidr.ip |= ce->ip.b2 << 16;
-        ce->cidr.ip |= ce->ip.b3 << 8;
-        ce->cidr.ip |= ce->ip.b4;
-
-        /* Mask out the bits that aren't in the network in cidr.ip.
-         * We don't care about them and they'll just confuse the issue. */
-        ce->cidr.ip &= ce->cidr.processed;
-
+    if (ip == NULL || list == NULL) {
         return 0;
-
     }
 
-    /*
-     * this routine isn't necessary right now.
-     int validate_blacklist(char *str) {
+    if (conf.debug > 0) {
+        start_req = cur_time();
+    }
 
-     struct hostent *host;
+    if (configure_direct_nameserver(&res_def, NULL) != 0 || res_def == NULL) {
+        logmsg(0, LOG_ERR, "Create default nameservers failed");
+        return 0;
+    }
 
-     assert(str != NULL);
-
-     host = gethostbyname(str);
-
-     if (host == NULL && h_errno != NETDB_SUCCESS) {
-     return -1;
-     }
-
-     return 0;
-     }
-     */
-
-
-    /*
-     * SYNOPSIS:
-     *   int check_packet_dnsbl(
-     *                          const struct packet_info 
-     *                          struct config_entry *list
-     *                         );
-     *
-     * ARGUMENTS:
-     *   struct packet_info *ip       IP address data to check in DNS RBL.
-     *   struct config_entry *list    Configured DNS RBL to check.
-     *
-     * RETURN VALUE:
-     *   0 is returned if the "ip" cannot be found in the given "list".  1 is
-     *   returned on a successful match.
-     *
-     * NOTES:
-     *   "check_packet_dnsbl"  searches the given list parameter (which is a list
-     *   of configured DNS RBLs in ->string) to determine if the data passed in
-     *   "ip" should be blocked.
-     *   This function must be able to cope with NULL "ip" and "list" paramters
-     *   without aborting.
-     *
-     */
-    int check_packet_dnsbl(const struct packet_info *ip, struct config_entry *list) {
-
-        struct config_entry *wltmp = NULL;
-#ifndef    HAVE_FIREDNS
-        struct hostent *host;
-#endif
-
-        // Set time, for debug
-        double        start_req=0, end_req;
-        if (conf.debug > 0) {
-            start_req = cur_time();
+    for (; list != NULL && !found; list = list->next) {
+        if (pbl_dnsbl_name(ip, list->string, lookupbuf, sizeof(lookupbuf)) != 0) {
+            logmsg(0, LOG_ERR, "DNS list name too long: %s", list->string);
+            continue;
         }
-
-        if (ip == NULL || list == NULL) {
-            return 0;
+        logmsg(-1, LOG_DEBUG, "Sending to default DNS: %s", lookupbuf);
+        if (dns_query(res_def, lookupbuf)) {
+            found = 1;
+            logmsg(-1, LOG_NOTICE, "The IP %u.%u.%u.%u was found in the domain %s",
+                   ip->b1, ip->b2, ip->b3, ip->b4, list->string);
         }
+    }
 
-        wltmp = list;
+    if (conf.debug > 1) {
+        logmsg(1, LOG_DEBUG, "finish thread, thread time (%.3f sec)",
+               (cur_time() - start_req) / 1000000.0);
+    }
 
-        // Creating resolvers
-        ldns_resolver *res_opt=NULL;
-        ldns_resolver *res_def=NULL;
-        configure_direct_nameserver(&res_def,NULL);
-        if (res_def==NULL) {
-            logmsg(0, LOG_ERR, "Create default nameservers failed");
-            return 0;
-        }
-
-        while (1) {
-
-            char lookupbuf[BUFFERSIZE];
-
-            snprintf(lookupbuf, sizeof(lookupbuf), "%hhu.%hhu.%hhu.%hhu.%s", ip->b4, ip->b3, ip->b2, ip->b1, wltmp->string);
-
-            logmsg(-1, LOG_DEBUG, "Sending to default DNS");
-#ifndef HAVE_FIREDNS
-            if (!dns_query(res_def,lookupbuf) ) {
-#else
-                host = firedns_resolveip4(lookupbuf);
-                if (host == NULL) {
-#endif
-                    ;
-                } else {
-                    // found.
-                    logmsg(-1, LOG_NOTICE, "The IP %hhu.%hhu.%hhu.%hhu was found in the domain %s",    ip->b4, ip->b3, ip->b2, ip->b1,
-                            wltmp->string);
-                    if (conf.debug > 1)
-                    {
-                        end_req = cur_time();
-                        logmsg(1, LOG_DEBUG, "finish tread, thread time (%.3f sec)",    (end_req - start_req) / 1000000.0);
-                    }
-                    ldns_resolver_deep_free(res_opt);
-                    ldns_resolver_deep_free(res_def);
-                    return 1;
-                }
-
-                if (wltmp->next == NULL) {
-                    /* Termination case */
-                    if (conf.debug > 1)
-                    {
-                        end_req = cur_time();
-                        logmsg(1, LOG_DEBUG, "finish tread, thread time (%.3f sec)",    (end_req - start_req) / 1000000.0);
-                    }
-                    ldns_resolver_deep_free(res_opt);
-                    ldns_resolver_deep_free(res_def);
-                    return 0;
-                }
-
-                wltmp = wltmp->next;
-            }
-            if (conf.debug > 1)
-            {
-                end_req = cur_time();
-                logmsg(1, LOG_DEBUG, "finish tread, thread time (%.3f sec)",    (end_req - start_req) / 1000000.0);
-            }
-
-            ldns_resolver_deep_free(res_opt);
-            ldns_resolver_deep_free(res_def);
-            return 0;
-        }
-
-        /*
-         * SYNOPSIS:
-         *   int check_packet_list(
-         *                          const struct packet_info *ip
-         *                          struct config_entry *list
-         *                         );
-         *
-         * ARGUMENTS:
-         *   struct packet_info *ip       IP address data to check in supplied list. 
-         *   struct config_entry *list    List that contains data to check in against,
-         *                                whitelist for example.
-         *
-         * RETURN VALUE:
-         *   0 is returned if the "ip" cannot be found in the given "list".  1 is
-         *   returned on a successful match.
-         *
-         * NOTES:
-         *   "check_packet_list"  searches the given list parameter (which is a list
-         *   CIDRs) to determine if the data passed in "ip" matches (whitelist, for
-         *   for example).
-         *   This function must be able to cope with NULL "ip" and "list" paramters
-         *   without aborting.
-         *
-         */
-        int check_packet_list(const struct packet_info *ip, struct config_entry *list) {
-
-            struct config_entry *wltmp = NULL;
-            uint32_t ip_proc=0;
-
-
-            if (ip == NULL || list == NULL) {
-                return 0;
-            }
-
-            ip_proc = ip->b1 << 24;
-            ip_proc |= ip->b2 << 16;
-            ip_proc |= ip->b3 << 8;
-            ip_proc |= ip->b4;
-
-            wltmp = list;
-
-            while (1) {
-                uint32_t p = 0;
-                p = ip_proc;
-                p &= wltmp->cidr.processed;
-
-                if (p == wltmp->cidr.ip) {
-                    snprintf(msgbuf, sizeof(msgbuf), "%hhu.%hhu.%hhu.%hhu %x/%d",
-                            ip->b1, ip->b2, ip->b3, ip->b4,
-                            wltmp->cidr.ip, wltmp->cidr.network);
-                    return 1;
-                }
-
-                if (wltmp->next == NULL) {
-                    break;
-                }
-
-                wltmp = wltmp->next;
-            }
-
-            return 0;
-        }
-
-        /*
-         * SYNOPSIS:
-         *   static void get_ip_string(
-         *                             const struct packet_info *ip
-         *                            );
-         *
-         * ARGUMENTS:
-         *   struct packet_info *ip       Structure containing IP parts to construct
-         *                                the ASCII representation from.
-         *
-         * RETURN VALUE:
-         *   (none)
-         *
-         * NOTES:
-         *   This function takes the data in the parameter "ip" and stores an ASCII
-         *   representation in the global variable "msgbuf."
-         *   It must be able to cope with "ip" being NULL.
-         *
-         */
-        static void get_ip_string(const struct packet_info *ip) {
-
-            if (ip == NULL) {
-                sprintf(msgbuf, "-");
-                return;
-            }
-
-            snprintf(msgbuf, sizeof(msgbuf), "%hhu.%hhu.%hhu.%hhu:%d.%d", ip->b1, 
-                    ip->b2, ip->b3, ip->b4,
-                    ip->s_port,ip->d_port);
-            return;
-        }
+    ldns_resolver_deep_free(res_def);
+    return found;
+}
 
 #ifdef USE_SOCKSTAT
-        /*
-         * SYNOPSIS:
-         *   void *pbl_sockstat_thread(
-         *                             void *tdata
-         *                            );
-         *
-         * ARGUMENTS:
-         *   void *tdata                  Data to pass into the thread.  This is unused
-         *                                currently.
-         *
-         * RETURN VALUE:
-         *   This function always returns NULL.
-         *
-         * NOTES:
-         */
-        void *pbl_sockstat_thread(void *tdata) {
-            struct sockaddr_un sockinfo;
-            FILE *sockfp = NULL;
-            char buf[1024]={0};
-            time_t current_time;
-            int master_sockfd, sockfd;
-            int bindret, listenret;
-            int sockinfolen;
+/*
+ * Statistics thread: serves a text report on the UNIX socket SOCKSTAT_PATH
+ * (/run/packetbl/packetbl.sock by default, directory created by the unit).
+ */
+static void *pbl_sockstat_thread(void *tdata)
+{
+    struct sockaddr_un sockinfo;
+    FILE *sockfp = NULL;
+    char buf[64] = {0};
+    time_t current_time;
+    int master_sockfd, sockfd;
+    mode_t old_umask;
 
-            /* Delete any stray sockets left lying around. */
-            unlink(SOCKSTAT_PATH);
+    (void)tdata;
 
-            /* Create a UNIX domain socket. */
-            master_sockfd = socket(PF_UNIX, SOCK_STREAM, 0);
-            if (master_sockfd < 0) {
-                logmsg(-1, LOG_ERR, "Error creating socket: %s",
-                        strerror(errno));
-                pthread_exit(NULL);
-            }
+    /* Delete any stray socket left lying around. */
+    unlink(SOCKSTAT_PATH);
 
-            /* Bind our socket to the pathname. */
-            sockinfo.sun_family = AF_UNIX;
-            strncpy(sockinfo.sun_path, SOCKSTAT_PATH, sizeof(sockinfo.sun_path));
-            bindret = bind(master_sockfd, 
-                    (struct sockaddr *) &sockinfo, sizeof(sockinfo));
-            if (bindret < 0) {
-                logmsg(-1, LOG_ERR, "Error binding to socket: %s",
-                        strerror(errno));
-                if (close(master_sockfd) < 0) {
-                    logmsg(-1, LOG_ERR, "%s:%d close() failed: %s",
-                            __FILE__,__LINE__, strerror(errno));
-                }
-                pthread_exit(NULL);
-            }
+    master_sockfd = socket(PF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    if (master_sockfd < 0) {
+        logmsg(-1, LOG_ERR, "Error creating socket: %s", strerror(errno));
+        return NULL;
+    }
 
-            /* Start listening for connections. */
-            listenret = listen(master_sockfd, 3);
-            if (listenret < 0) {
-                logmsg(-1, LOG_ERR, "Error listening on socket: %s",
-                        strerror(errno));
-                if (close(master_sockfd) < 0) {
-                    logmsg(-1, LOG_ERR, "%s:%d close() failed: %s",
-                            __FILE__,__LINE__, strerror(errno));
-                }
-                if (unlink(SOCKSTAT_PATH) < 0) {
-                    logmsg(-1, LOG_ERR, "%s:%d removing socket failed: %s",
-                            __FILE__,__LINE__, strerror(errno));
-                }
-                pthread_exit(NULL);
-            }
+    memset(&sockinfo, 0, sizeof(sockinfo));
+    sockinfo.sun_family = AF_UNIX;
+    if (strlen(SOCKSTAT_PATH) >= sizeof(sockinfo.sun_path)) {
+        logmsg(-1, LOG_ERR, "Socket path too long: %s", SOCKSTAT_PATH);
+        close(master_sockfd);
+        return NULL;
+    }
+    strcpy(sockinfo.sun_path, SOCKSTAT_PATH);
 
-            current_time = time(NULL);
-            ctime_r(&current_time, buf);
+    /* Only root (and its group) may read the statistics. */
+    old_umask = umask(0117);
+    if (bind(master_sockfd, (struct sockaddr *)&sockinfo, sizeof(sockinfo)) < 0) {
+        umask(old_umask);
+        logmsg(-1, LOG_ERR, "Error binding to socket %s: %s", SOCKSTAT_PATH, strerror(errno));
+        close(master_sockfd);
+        return NULL;
+    }
+    umask(old_umask);
 
-            while (1) {
-                sockinfolen = sizeof(sockinfo);
+    if (listen(master_sockfd, 3) < 0) {
+        logmsg(-1, LOG_ERR, "Error listening on socket: %s", strerror(errno));
+        close(master_sockfd);
+        unlink(SOCKSTAT_PATH);
+        return NULL;
+    }
 
-                sockfd = accept(master_sockfd, 
-                        (struct sockaddr *) &sockinfo, &sockinfolen);
+    current_time = time(NULL);
+    ctime_r(&current_time, buf);
 
-                if (sockfd < 0) continue;
+    while (1) {
+        sockfd = accept(master_sockfd, NULL, NULL);
+        if (sockfd < 0) continue;
 
-                sockfp = fdopen(sockfd, "w");
-                if (sockfp == NULL) {
-                    if (close(sockfd) < 0) {
-                        logmsg(-1, LOG_ERR, "%s:%d close() failed: %s",
-                                __FILE__,__LINE__, strerror(errno));
-                    }
-                    continue;
-                }
-
-                fprintf(sockfp, "Running since: %s", buf);
-                fprintf(sockfp, "Statistics:\n");
-                fprintf(sockfp, "  Cache hits (accept): %d\n", 
-                        statistics.cacheaccept);
-                fprintf(sockfp, "  Cache hits (reject): %d\n", 
-                        statistics.cachereject);
-                fprintf(sockfp, "  DNS Whitelist hits: %d\n", 
-                        statistics.whitelistblhits);
-                fprintf(sockfp, "  DNS Blacklist hits: %d\n", 
-                        statistics.blacklistblhits);
-                fprintf(sockfp, "  Whitelist hits: %d\n", 
-                        statistics.whitelisthits);
-                fprintf(sockfp, "  Blacklist hits: %d\n", 
-                        statistics.blacklisthits);
-                fprintf(sockfp, "  Fall through hits: %d\n", 
-                        statistics.fallthroughhits);
-                fprintf(sockfp, "  Total packets: %d\n", 
-                        statistics.totalpackets);
-                fclose(sockfp);
-            }
-
-            close(master_sockfd);
-            if (close(master_sockfd) < 0) {
-                logmsg(-1, LOG_ERR, "%s:%d close() failed: %s",
-                        __FILE__,__LINE__, strerror(errno));
-            }
-
-            /* Cleanup sockets. */
-            if (unlink(SOCKSTAT_PATH) < 0) {
-                logmsg(-1, LOG_ERR, "%s:%d removing socket failed: %s",
-                        __FILE__,__LINE__, strerror(errno));
-            }
-
-            /* Terminate our thread without taking down the entire process. */
-            pthread_exit(NULL);
-
-            /* This should never be reached. */
-            return(NULL);
+        sockfp = fdopen(sockfd, "w");
+        if (sockfp == NULL) {
+            close(sockfd);
+            continue;
         }
 
-        /*
-         * SYNOPSIS:
-         *   void pbl_init_sockstat(void);
-         *
-         * ARGUMENTS:
-         *   (none)
-         *
-         * RETURN VALUE:
-         *   (none)
-         *
-         * NOTES:
-         */
-        void pbl_init_sockstat(void) {
-            pthread_t pthread_data;
-            int pthread_ret = 0;
+        fprintf(sockfp, "Running since: %s", buf);
+        fprintf(sockfp, "Statistics:\n");
+        fprintf(sockfp, "  Cache hits (accept): %u\n", STAT_GET(cacheaccept));
+        fprintf(sockfp, "  Cache hits (reject): %u\n", STAT_GET(cachereject));
+        fprintf(sockfp, "  DNS Whitelist hits: %u\n", STAT_GET(whitelistblhits));
+        fprintf(sockfp, "  DNS Blacklist hits: %u\n", STAT_GET(blacklistblhits));
+        fprintf(sockfp, "  Whitelist hits: %u\n", STAT_GET(whitelisthits));
+        fprintf(sockfp, "  Blacklist hits: %u\n", STAT_GET(blacklisthits));
+        fprintf(sockfp, "  Fall through hits: %u\n", STAT_GET(fallthroughhits));
+        fprintf(sockfp, "  Total packets: %u\n", STAT_GET(totalpackets));
+        fprintf(sockfp, "  Worker threads: %d\n", pbl_slot_count(&thread_slots));
+        fclose(sockfp);
+    }
 
-            /* Create the thread to handle socket requests. */
-            pthread_ret = pthread_create(
-                    &pthread_data, NULL, pbl_sockstat_thread, NULL);
-            if (pthread_ret < 0) {
-                logmsg(-1, LOG_ERR, "pthread_create failed: %s", strerror(errno));
-            }
+    return NULL;
+}
 
-            return;
-        }
+void pbl_init_sockstat(void)
+{
+    pthread_t pthread_data;
+    int pthread_ret;
 
+    pthread_ret = pthread_create(&pthread_data, NULL, pbl_sockstat_thread, NULL);
+    if (pthread_ret != 0) {
+        logmsg(-1, LOG_ERR, "pthread_create failed: %s", strerror(pthread_ret));
+        return;
+    }
+    pthread_detach(pthread_data);
+}
 #endif
-

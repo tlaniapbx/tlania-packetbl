@@ -1,67 +1,56 @@
+
 #ifndef DIRECTRESOLV_H
 #define DIRECTRESOLV_H
 
 #include <ldns/ldns.h>
 
-// configuring resolvers
-
-// configure de resolver to send request to a dns directly
-// return -1 on failure or 0 on success
-int configure_direct_nameserver ( ldns_resolver **res, char* filename )
+/*
+ * Create a resolver from a resolv.conf-style file (NULL: /etc/resolv.conf).
+ * Returns -1 on failure, 0 on success.
+ */
+static int configure_direct_nameserver(ldns_resolver **res, const char *filename)
 {
     ldns_status s;
 
     s = ldns_resolver_new_frm_file(res, filename);
-
-    // fail
     if (s != LDNS_STATUS_OK) {
+        *res = NULL;
         return -1;
     }
 
     return 0;
 }
 
-
-// dns query 
-// return 1 if the dns server has resolved
-int dns_query ( ldns_resolver *res, char * domain_str )
+/*
+ * Query the A record of "domain_str".
+ * Returns 1 when the name resolves (the address is listed), 0 otherwise,
+ * including on timeouts and DNS errors.
+ */
+static int dns_query(ldns_resolver *res, const char *domain_str)
 {
-    ldns_rdf *domain = NULL;
+    ldns_rdf *domain;
+    ldns_rr_list *result = NULL;
+    ldns_pkt *p;
     int resolved = 0;
 
-    /* create a rdf from the command line arg */
-    domain = ldns_dname_new_frm_str( domain_str );
+    domain = ldns_dname_new_frm_str(domain_str);
     if (!domain) {
         return 0;
     }
 
-    // IPv4
-    ldns_rr_type wanted_types = LDNS_RR_TYPE_A;
-    // IPv6
-    //~ ldns_rr_type wanted_types = LDNS_RR_TYPE_AAAA;
-    ldns_pkt *p = NULL;
-
-    p = ldns_resolver_query(res,
-            domain,
-            wanted_types,
-            LDNS_RR_CLASS_IN,
-            LDNS_RD);
-
-    // found 
-    ldns_rr_list *result=ldns_pkt_rr_list_by_type(p,wanted_types,LDNS_SECTION_ANSWER);
-
-    if (result) {
-        resolved=1;
-    }
-    if (p) {
+    /* IPv4 lists answer with A records. */
+    p = ldns_resolver_query(res, domain, LDNS_RR_TYPE_A, LDNS_RR_CLASS_IN, LDNS_RD);
+    if (p != NULL) {
+        result = ldns_pkt_rr_list_by_type(p, LDNS_RR_TYPE_A, LDNS_SECTION_ANSWER);
+        if (result) {
+            resolved = 1;
+            ldns_rr_list_deep_free(result);
+        }
         ldns_pkt_free(p);
     }
-    ldns_rr_list_deep_free(result);
     ldns_rdf_deep_free(domain);
 
     return resolved;
 }
 
-
 #endif
-
