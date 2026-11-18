@@ -31,6 +31,17 @@ if [ $? -eq 0 ] && echo "$out" | grep -qx 'ip=203.0.113.7' && echo "$out" | grep
 else
     ko 'IPv4 report'
 fi
+# curl must give up before fail2ban's action timeout (60 s by default) when
+# the RBL is unreachable: (retries + 1) x max-time + retries x retry-delay
+out=$(run 203.0.113.7 5)
+argval() { echo "$out" | grep -A1 -x -- "$1" | tail -n 1; }
+m=$(argval --max-time); r=$(argval --retry); d=$(argval --retry-delay)
+case "$m$r$d" in
+    *[!0-9]*|'') ko "curl --max-time/--retry/--retry-delay are plain numbers ($m/$r/$d)" ;;
+    *) worst=$(( (r + 1) * m + r * d ))
+       [ "$worst" -lt 60 ] && ok "curl gives up within the fail2ban action timeout (worst case ${worst}s < 60s)" \
+           || ko "curl gives up within the fail2ban action timeout (worst case ${worst}s)" ;;
+esac
 out=$(run 2001:db8::7 3 https://rbl.example.org/)
 [ $? -eq 0 ] && echo "$out" | grep -qx 'ip=2001:db8::7' && echo "$out" | grep -qx 'https://rbl.example.org/report/' \
     && ok 'IPv6 report and url parameter' || ko 'IPv6 report and url parameter'

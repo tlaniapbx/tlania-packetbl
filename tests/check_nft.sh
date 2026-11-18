@@ -1,8 +1,10 @@
 #!/bin/sh
 # Checks of issabel/packetbl.nft: static text, and when nft and unshare are
 # available a real load in a private network namespace (unshare -rn), next to
-# a minimal Issabel firewall table, twice (idempotent), then the delete of
-# packetbl.service ExecStopPost.
+# a minimal Issabel firewall table, twice (idempotent), the ruleset fwconfig
+# loads when the firewall is disabled (fixture-security-flush.nft: it must
+# not fail while the packetbl chain references the whitelist set), then the
+# delete of packetbl.service ExecStopPost.
 
 cd "$(dirname "$0")" || exit 1
 NFT_FILE=../issabel/packetbl.nft
@@ -52,6 +54,9 @@ out=$(unshare -rn sh -c '
     [ "$before" = "$after" ] || { echo "ISSABEL-CHANGED"; exit 1; }
     echo "RULES=$(nft list chain inet issabel packetbl | grep -c "queue\|return")"
     nft list chain inet issabel packetbl | grep -q "queue flags bypass to 1\|queue to 1 bypass\|queue num 1 bypass" && echo QUEUE-BYPASS
+    # Firewall disabled from the GUI (fwconfig flush) while packetbl runs
+    nft -f fixture-security-flush.nft && echo FLUSH-OK
+    echo "AFTER-FLUSH=$(nft list chain inet issabel packetbl | grep -c "queue\|return")"
     nft delete chain inet issabel packetbl
     nft list table inet issabel | grep -q "chain packetbl" && echo STILL-THERE
     nft list set inet issabel whitelist_v4 >/dev/null && echo TABLE-KEPT
@@ -65,6 +70,8 @@ echo "$out" | sed 's/^/# /'
 [ $rc -eq 0 ] && ok 'loads next to the Issabel table, twice, Issabel chain/set unchanged' || ko 'live load'
 echo "$out" | grep -q '^RULES=3$' && ok 'chain holds the 3 rules once after two loads' || ko 'rules not duplicated'
 echo "$out" | grep -q '^QUEUE-BYPASS$' && ok 'queue rule keeps bypass' || ko 'queue rule keeps bypass'
+echo "$out" | grep -q '^FLUSH-OK$' && ok 'fwconfig flush (firewall disabled) loads while the packetbl chain uses whitelist_v4' || ko 'fwconfig flush loads next to packetbl'
+echo "$out" | grep -q '^AFTER-FLUSH=3$' && ok 'packetbl chain keeps its 3 rules after the fwconfig flush' || ko 'packetbl chain kept after the fwconfig flush'
 echo "$out" | grep -q '^STILL-THERE$' && ko 'ExecStopPost deletes the chain' || ok 'ExecStopPost deletes the chain'
 echo "$out" | grep -q '^TABLE-KEPT$' && ok 'deleting the chain keeps the Issabel table' || ko 'deleting the chain keeps the Issabel table'
 echo "$out" | grep -q '^STANDALONE-OK$' && ok 'loads without the Issabel table' || ko 'loads without the Issabel table'

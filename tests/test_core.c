@@ -1,11 +1,18 @@
 /*
  * Unit tests of pbl_core.c: packet parsing, the IPv4 guard, CIDR lists,
  * static verdicts, the address strings of the logs and DNS queries, and the
- * Threadmax accounting. Crafted packets, no netlink and no DNS.
+ * Threadmax accounting, and that a statistics client closing its socket
+ * early cannot kill the daemon (SIGPIPE). Crafted packets, no netlink and
+ * no DNS.
  */
+#include <errno.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/socket.h>
+#include <sys/wait.h>
+#include <unistd.h>
 
 #include "pbl_core.h"
 
@@ -252,6 +259,39 @@ static void test_slots_concurrent(void)
     CHECK(pbl_slot_count(&race) == 50);
 }
 
+/* A child writes to a socket whose reader is gone, as the statistics thread
+ * does when a client disconnects early: with pbl_ignore_sigpipe() it gets
+ * EPIPE and lives on; without it SIGPIPE kills it. */
+static int child_writes_to_closed_socket(int ignore)
+{
+    int sv[2];
+    int status;
+    pid_t pid;
+
+    if (socketpair(AF_UNIX, SOCK_STREAM, 0, sv) != 0) return -1;
+    pid = fork();
+    if (pid < 0) return -1;
+    if (pid == 0) {
+        signal(SIGPIPE, SIG_DFL);
+        if (ignore && pbl_ignore_sigpipe() != 0) _exit(3);
+        close(sv[1]);
+        if (write(sv[0], "x", 1) < 0 && errno == EPIPE) _exit(0);
+        _exit(2);
+    }
+    close(sv[0]);
+    close(sv[1]);
+    if (waitpid(pid, &status, 0) != pid) return -1;
+    if (WIFSIGNALED(status)) return 128 + WTERMSIG(status);
+    return WEXITSTATUS(status);
+}
+
+static void test_sigpipe(void)
+{
+    CHECK(child_writes_to_closed_socket(1) == 0);
+    /* the check itself detects the failure mode it guards against */
+    CHECK(child_writes_to_closed_socket(0) == 128 + SIGPIPE);
+}
+
 int main(void)
 {
     test_parse();
@@ -259,6 +299,7 @@ int main(void)
     test_strings();
     test_slots();
     test_slots_concurrent();
+    test_sigpipe();
 
     if (failures) {
         fprintf(stderr, "test_core: %d of %d checks failed\n", failures, checks);

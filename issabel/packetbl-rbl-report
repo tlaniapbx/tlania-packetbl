@@ -38,7 +38,9 @@ fi
 
 [[ $url =~ ^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?(/[A-Za-z0-9._~/-]*)?$ ]] || die "invalid URL (https only)"
 
-exec curl --silent --show-error --fail --proto '=https' --max-time 60 \
-    --connect-timeout 10 --retry 3 --retry-delay 10 --user-agent Fail2Ban \
+# One retry, 20 s per attempt: done in at most 45 s, inside fail2ban's
+# 60 s action timeout even when the RBL is unreachable.
+exec curl --silent --show-error --fail --proto '=https' --max-time 20 \
+    --connect-timeout 10 --retry 1 --retry-delay 5 --user-agent Fail2Ban \
     --output /dev/null --get --data-urlencode "ip=$ip" \
     --data-urlencode "count=$count" "${url%/}/report/"

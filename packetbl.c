@@ -218,6 +218,8 @@ static void catch_sigterm(void)
     sigemptyset(&sa.sa_mask);
     sigaction(SIGTERM, &sa, NULL);
     sigaction(SIGINT, &sa, NULL);
+    /* A statistics client closing its socket early must not kill us */
+    pbl_ignore_sigpipe();
 }
 
 /*

@@ -92,4 +92,9 @@ int pbl_slot_acquire(struct pbl_thread_slots *s);  /* 1 = got a slot, 0 = full *
 void pbl_slot_release(struct pbl_thread_slots *s);
 int pbl_slot_count(struct pbl_thread_slots *s);
 
+/* Ignore SIGPIPE for the whole process: a statistics client that closes
+ * its socket early makes the write fail with EPIPE instead of killing the
+ * daemon. Returns 0, or -1 when sigaction fails. */
+int pbl_ignore_sigpipe(void);
+
 #endif
