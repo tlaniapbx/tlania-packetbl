@@ -93,17 +93,17 @@ fi
 %config(noreplace) %{_sysconfdir}/fail2ban/jail.d/packetbl.conf
 
 %changelog
-* Wed Nov 18 2026 Issabel modernization <noreply@issabel.org> - 1.0-6
+* Wed Nov 18 2026 Evert Daniel Romero Garrido <taniapbx@gmail.com> - 1.0-6
 - SIGPIPE ignored: a statistics client closing its socket early no longer
   kills the daemon.
 - packetbl-rbl-report: one retry, 20 s per attempt (at most 45 s), inside
   the fail2ban action timeout when the RBL is unreachable.
 
-* Mon Nov 16 2026 Issabel modernization <noreply@issabel.org> - 1.0-5
+* Mon Nov 16 2026 Evert Daniel Romero Garrido <taniapbx@gmail.com> - 1.0-5
 - packetbl-rbl-report: never report private, loopback, link-local or
   shared (CGNAT) addresses to the public RBL.
 
-* Mon Nov 16 2026 Issabel modernization <noreply@issabel.org> - 1.0-4
+* Mon Nov 16 2026 Evert Daniel Romero Garrido <taniapbx@gmail.com> - 1.0-4
 - AlmaLinux 10: build without the bundled libpool, libraries found with
   pkg-config, systemd unit in /usr/lib/systemd/system (Type=simple, -F)
 - nftables: own chain "packetbl" in table inet issabel after the Issabel
