@@ -1,23 +1,23 @@
 #!/usr/sbin/nft -f
-# packetbl: NFQUEUE hook in the Issabel nftables table.
+# packetbl: hook NFQUEUE en la tabla nftables de Issabel.
 #
-# Loaded by packetbl.service (ExecStartPre, "nft -f"), removed by its
-# ExecStopPost ("nft delete chain inet issabel packetbl"). Idempotent: the
-# table and the whitelist set use the exact definitions of the Issabel
-# firewall (issabel-security fwconfig), so "add" never changes them, and the
-# chain is flushed before its rules are added again.
+# Cargado por packetbl.service (ExecStartPre, "nft -f"), eliminado por su
+# ExecStopPost ("nft delete chain inet issabel packetbl"). Idempotente: la
+# tabla y el conjunto de lista blanca usan las definiciones exactas del firewall
+# de Issabel (issabel-security fwconfig), por lo que "add" nunca las cambia, y la
+# cadena se vacía antes de volver a agregar sus reglas.
 #
-# Own base chain at priority filter + 10: the Issabel input chain (priority
-# filter: whitelist, fail2ban bans, established, geoip, issabel_input rules)
-# always runs first, so a verdict of packetbl can never accept a packet the
-# Issabel rules drop. A queue ACCEPT only ends this chain.
+# Cadena base propia con prioridad filter + 10: la cadena input de Issabel (prioridad
+# filter: lista blanca, bloqueos de fail2ban, established, geoip, reglas issabel_input)
+# se ejecuta siempre primero, por lo que un veredicto de packetbl nunca puede aceptar un paquete que
+# las reglas de Issabel descartan. Un ACCEPT de la cola solo termina esta cadena.
 #
-# "bypass": while packetbl is not listening on queue 1 the packets are
-# accepted (fail open), never dropped. The queue number must match
-# "Queueno" in /etc/packetbl/packetbl.conf.
+# "bypass": mientras packetbl no escucha en la cola 1, los paquetes se
+# aceptan (falla en abierto), nunca se descartan. El número de cola debe coincidir con
+# "Queueno" en /etc/packetbl/packetbl.conf.
 #
-# IPv4 only: the DNS block lists are queried with IPv4 reverse names, IPv6
-# traffic is not queued.
+# Solo IPv4: las listas de bloqueo DNS se consultan con nombres inversos IPv4, el tráfico
+# IPv6 no se encola.
 
 add table inet issabel
 add set inet issabel whitelist_v4 { type ipv4_addr; flags interval; auto-merge; }

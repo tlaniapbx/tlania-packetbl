@@ -1,2 +1,2 @@
-# Extra options for packetbl (the unit always adds -F, foreground).
+# Opciones adicionales para packetbl (la unidad siempre agrega -F, primer plano).
 OPTIONS="-f /etc/packetbl/packetbl.conf"

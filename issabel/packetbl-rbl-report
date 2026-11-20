@@ -1,9 +1,9 @@
 #!/bin/bash
 # packetbl-rbl-report IP FAILURES [URL]
 #
-# Fail2Ban action issabelrbl: report a banned address to the Issabel RBL
-# (GET URL/report/?ip=IP&count=FAILURES). Every argument is validated and
-# curl runs without a shell, over https only.
+# Acción issabelrbl de Fail2Ban: informa una dirección bloqueada al RBL de Issabel
+# (GET URL/report/?ip=IP&count=FAILURES). Cada argumento se valida y
+# curl se ejecuta sin shell, solo por https.
 
 set -u
 
@@ -25,8 +25,8 @@ else
     die "invalid IP address"
 fi
 
-# Private, loopback, link-local and shared (CGNAT) addresses are local
-# noise, never reported to the public RBL: exit 0 so fail2ban sees success.
+# Las direcciones privadas, de loopback, de enlace local y compartidas (CGNAT) son ruido
+# local, nunca se informan al RBL público: salida 0 para que fail2ban vea un éxito.
 lip=${ip,,}
 if [[ $ip =~ ^(10|127|0)\. || $ip =~ ^192\.168\. || $ip =~ ^169\.254\. \
     || $ip =~ ^172\.(1[6-9]|2[0-9]|3[01])\. || $ip =~ ^100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\. \
@@ -38,8 +38,8 @@ fi
 
 [[ $url =~ ^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?(/[A-Za-z0-9._~/-]*)?$ ]] || die "invalid URL (https only)"
 
-# One retry, 20 s per attempt: done in at most 45 s, inside fail2ban's
-# 60 s action timeout even when the RBL is unreachable.
+# Un reintento, 20 s por intento: termina en 45 s como máximo, dentro del
+# tiempo de espera de 60 s de la acción de fail2ban incluso cuando el RBL es inalcanzable.
 exec curl --silent --show-error --fail --proto '=https' --max-time 20 \
     --connect-timeout 10 --retry 1 --retry-delay 5 --user-agent Fail2Ban \
     --output /dev/null --get --data-urlencode "ip=$ip" \

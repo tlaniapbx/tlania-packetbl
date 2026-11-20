@@ -7,7 +7,7 @@
 
 #  ifdef USE_SOCKSTAT
 #    ifndef SOCKSTAT_PATH
-/* /run/packetbl is created by the systemd unit (RuntimeDirectory=packetbl). */
+/* /run/packetbl lo crea la unidad systemd (RuntimeDirectory=packetbl). */
 #      define SOCKSTAT_PATH "/run/packetbl/packetbl.sock"
 #    endif
 #  endif

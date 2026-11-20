@@ -1,5 +1,5 @@
-# Tests of packetbl: "make check" from the top directory (or here).
-# test_core needs only a C compiler and pthreads (no netlink, no DNS).
+# Pruebas de packetbl: "make check" desde el directorio superior (o desde aquí).
+# test_core solo necesita un compilador de C y pthreads (sin netlink, sin DNS).
 CC	?= cc
 CFLAGS	?= -O2 -g -Wall -Wextra
 TOP	= ..

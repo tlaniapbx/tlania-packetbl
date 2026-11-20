@@ -8,7 +8,7 @@ License: GPL-2.0-or-later
 Url: http://www.issabel.org
 Source0: issabel-%{modname}-%{version}.tar.gz
 
-# EL10: libnetfilter_queue-devel and dotconf-devel come from CRB/EPEL
+# EL10: libnetfilter_queue-devel y dotconf-devel vienen de CRB/EPEL
 BuildRequires:  gcc
 BuildRequires:  make
 BuildRequires:  pkgconfig
@@ -52,15 +52,15 @@ install -D -m 0644 issabel/jail-packetbl.conf %{buildroot}%{_sysconfdir}/fail2ba
 
 %post
 %systemd_post packetbl.service
-# The el8 package appended an [asterisk] block with iptables actions to
-# jail.local; the jail now belongs to issabel-security (jail.d/issabel.conf)
-# and the report action comes from jail.d/packetbl.conf.
+# El paquete el8 agregaba un bloque [asterisk] con acciones iptables a
+# jail.local; el jail ahora pertenece a issabel-security (jail.d/issabel.conf)
+# y la acción de reporte viene de jail.d/packetbl.conf.
 if [ -f /etc/fail2ban/jail.local ] \
     && grep -q '^#START packetbl' /etc/fail2ban/jail.local \
     && grep -q '^#END packetbl' /etc/fail2ban/jail.local ; then
     sed -i '/^#START packetbl/,/^#END packetbl/d' /etc/fail2ban/jail.local
 fi
-# The unit runs packetbl in the foreground (-F): no PID file.
+# La unidad ejecuta packetbl en primer plano (-F): sin archivo PID.
 if [ -f /etc/sysconfig/packetbl ] ; then
     sed -i 's|[[:space:]]*-p[[:space:]]*/var/run/packetbl\.pid||' /etc/sysconfig/packetbl
 fi

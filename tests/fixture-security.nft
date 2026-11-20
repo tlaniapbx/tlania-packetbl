@@ -1,5 +1,5 @@
-# Minimal Issabel firewall table (issabel-security fwconfig, contract D2),
-# used to check that packetbl.nft loads next to it and leaves it unchanged.
+# Tabla mínima del firewall de Issabel (issabel-security fwconfig, contrato D2),
+# usada para verificar que packetbl.nft se carga junto a ella y la deja sin cambios.
 add table inet issabel
 add set inet issabel whitelist_v4 { type ipv4_addr; flags interval; auto-merge; }
 add set inet issabel whitelist_v6 { type ipv6_addr; flags interval; auto-merge; }

@@ -1,6 +1,6 @@
 #!/bin/sh
-# Shell syntax of the shipped scripts and argument validation of
-# packetbl-rbl-report (curl replaced by a stub that prints its argv).
+# Sintaxis de shell de los scripts distribuidos y validación de argumentos de
+# packetbl-rbl-report (curl reemplazado por un stub que imprime su argv).
 
 cd "$(dirname "$0")/.." || exit 1
 REPORT=issabel/packetbl-rbl-report
@@ -31,8 +31,8 @@ if [ $? -eq 0 ] && echo "$out" | grep -qx 'ip=203.0.113.7' && echo "$out" | grep
 else
     ko 'IPv4 report'
 fi
-# curl must give up before fail2ban's action timeout (60 s by default) when
-# the RBL is unreachable: (retries + 1) x max-time + retries x retry-delay
+# curl debe rendirse antes del tiempo de espera de la acción de fail2ban (60 s por defecto) cuando
+# el RBL es inalcanzable: (reintentos + 1) x max-time + reintentos x retry-delay
 out=$(run 203.0.113.7 5)
 argval() { echo "$out" | grep -A1 -x -- "$1" | tail -n 1; }
 m=$(argval --max-time); r=$(argval --retry); d=$(argval --retry-delay)

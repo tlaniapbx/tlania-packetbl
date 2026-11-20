@@ -1,9 +1,9 @@
 /*
- * Unit tests of pbl_core.c: packet parsing, the IPv4 guard, CIDR lists,
- * static verdicts, the address strings of the logs and DNS queries, and the
- * Threadmax accounting, and that a statistics client closing its socket
- * early cannot kill the daemon (SIGPIPE). Crafted packets, no netlink and
- * no DNS.
+ * Pruebas unitarias de pbl_core.c: análisis de paquetes, la protección IPv4, listas CIDR,
+ * veredictos estáticos, las cadenas de dirección de los registros y las consultas DNS, y la
+ * contabilidad de Threadmax, y que un cliente de estadísticas que cierra su socket
+ * antes de tiempo no puede matar al demonio (SIGPIPE). Paquetes fabricados, sin netlink y
+ * sin DNS.
  */
 #include <errno.h>
 #include <signal.h>
@@ -27,7 +27,7 @@ static int checks;
     } \
 } while (0)
 
-/* IPv4 header (20 bytes, or 24 with ihl 6) + 20 byte transport header. */
+/* Cabecera IPv4 (20 bytes, o 24 con ihl 6) + cabecera de transporte de 20 bytes. */
 static size_t make_ipv4(unsigned char *p, int proto, const unsigned char src[4],
                         int sport, int dport, int tcpflags, int ihl)
 {
@@ -58,25 +58,25 @@ static void test_parse(void)
     unsigned char p[128];
     size_t len;
 
-    /* UDP SIP: checked, source address in its order, ports read */
+    /* UDP SIP: verificado, dirección de origen en su orden, puertos leídos */
     len = make_ipv4(p, 17, src, 5070, 5060, 0, 5);
     CHECK(pbl_parse_packet(p, len, &all, &ip) == PBL_PKT_CHECK);
     CHECK(ip.b1 == 203 && ip.b2 == 0 && ip.b3 == 113 && ip.b4 == 7);
     CHECK(ip.s_port == 5070 && ip.d_port == 5060);
     CHECK(ip.protocol == 17 && ip.flags == 0);
 
-    /* IP options (ihl 6): ports after 24 bytes */
+    /* Opciones IP (ihl 6): puertos tras 24 bytes */
     len = make_ipv4(p, 6, src, 40000, 5061, PBL_TH_SYN, 6);
     CHECK(pbl_parse_packet(p, len, &all, &ip) == PBL_PKT_CHECK);
     CHECK(ip.s_port == 40000 && ip.d_port == 5061 && (ip.flags & PBL_TH_SYN));
 
-    /* IPv6: accepted without lookup */
+    /* IPv6: aceptado sin búsqueda */
     memset(p, 0, sizeof(p));
     p[0] = 0x60;
     CHECK(pbl_parse_packet(p, 40, &all, &ip) == PBL_PKT_NOT_IPV4);
     CHECK(pbl_parse_packet(p, 0, &all, &ip) == PBL_PKT_NOT_IPV4);
 
-    /* Truncated: shorter than the IP header, the ports or the TCP flags */
+    /* Truncado: más corto que la cabecera IP, los puertos o las banderas TCP */
     len = make_ipv4(p, 17, src, 5070, 5060, 0, 5);
     CHECK(pbl_parse_packet(p, 19, &all, &ip) == PBL_PKT_TRUNCATED);
     CHECK(pbl_parse_packet(p, 23, &all, &ip) == PBL_PKT_TRUNCATED);
@@ -84,7 +84,7 @@ static void test_parse(void)
     len = make_ipv4(p, 6, src, 40000, 5060, PBL_TH_SYN, 5);
     CHECK(pbl_parse_packet(p, 33, &all, &ip) == PBL_PKT_TRUNCATED);
     CHECK(pbl_parse_packet(p, 34, &all, &ip) == PBL_PKT_CHECK);
-    /* ihl below 5 is malformed */
+    /* ihl menor que 5 está mal formado */
     p[0] = 0x44;
     CHECK(pbl_parse_packet(p, len, &all, &ip) == PBL_PKT_TRUNCATED);
     CHECK(pbl_parse_packet(NULL, 40, &all, &ip) == PBL_PKT_TRUNCATED);
@@ -96,7 +96,7 @@ static void test_parse(void)
     CHECK(pbl_parse_packet(p, len, &strict, &ip) == PBL_PKT_CHECK);
     len = make_ipv4(p, 6, src, 40000, 25, 0x10 /* ACK */, 5);
     CHECK(pbl_parse_packet(p, len, &strict, &ip) == PBL_PKT_FILTERED);
-    /* UDP has no SYN flag: only the port filter applies */
+    /* UDP no tiene bandera SYN: solo se aplica el filtro de puertos */
     len = make_ipv4(p, 17, src, 40000, 25, 0, 5);
     CHECK(pbl_parse_packet(p, len, &strict, &ip) == PBL_PKT_CHECK);
 }
@@ -136,20 +136,20 @@ static void test_cidr(void)
     CHECK(!listed(wl, 192, 169, 0, 1));
     CHECK(!listed(wl, 11, 0, 0, 1));
 
-    /* A plain address is a /32 */
+    /* Una dirección simple es un /32 */
     host = entry("4.87.4.4");
     CHECK(host != NULL);
     CHECK(host->cidr.network == 32);
     CHECK(listed(host, 4, 87, 4, 4));
     CHECK(!listed(host, 4, 87, 4, 5));
 
-    /* /0 matches everything (no undefined 32-bit shift) */
+    /* /0 coincide con todo (sin desplazamiento indefinido de 32 bits) */
     any = entry("0.0.0.0/0");
     CHECK(any != NULL);
     CHECK(any->cidr.processed == 0);
     CHECK(listed(any, 8, 8, 8, 8));
 
-    /* Malformed entries are refused */
+    /* Las entradas mal formadas se rechazan */
     CHECK(entry("256.1.1.1") == NULL);
     CHECK(entry("1.2.3") == NULL);
     CHECK(entry("1.2.3.4/33") == NULL);
@@ -158,7 +158,7 @@ static void test_cidr(void)
     CHECK(entry("1..3.4") == NULL);
     CHECK(entry("1234.2.3.4") == NULL);
 
-    /* Static verdict: whitelist wins over the blacklist */
+    /* Veredicto estático: la lista blanca prevalece sobre la lista negra */
     bl = entry("192.168.1.0/24");
     memset(&ip, 0, sizeof(ip));
     ip.b1 = 192; ip.b2 = 168; ip.b3 = 1; ip.b4 = 9;
@@ -185,13 +185,13 @@ static void test_strings(void)
     ip.b1 = 203; ip.b2 = 0; ip.b3 = 113; ip.b4 = 7;
     ip.s_port = 5070; ip.d_port = 5060;
 
-    /* Logs show the address in its normal order */
+    /* Los registros muestran la dirección en su orden normal */
     pbl_ip_string(&ip, buf, sizeof(buf));
     CHECK(strcmp(buf, "203.0.113.7:5070.5060") == 0);
     pbl_ip_string(NULL, buf, sizeof(buf));
     CHECK(strcmp(buf, "-") == 0);
 
-    /* DNS lists are queried with the reversed address */
+    /* Las listas DNS se consultan con la dirección invertida */
     CHECK(pbl_dnsbl_name(&ip, "rbl.issabel.guru", buf, sizeof(buf)) == 0);
     CHECK(strcmp(buf, "7.113.0.203.rbl.issabel.guru") == 0);
     CHECK(pbl_dnsbl_name(&ip, "rbl.issabel.guru", tiny, sizeof(tiny)) == -1);
@@ -203,7 +203,7 @@ static void test_slots(void)
     struct pbl_thread_slots unlimited = { PTHREAD_MUTEX_INITIALIZER, 0, 0 };
     int i;
 
-    /* Threadmax 3: three workers, the fourth is refused */
+    /* Threadmax 3: tres trabajadores, el cuarto se rechaza */
     CHECK(pbl_slot_acquire(&s) == 1);
     CHECK(pbl_slot_acquire(&s) == 1);
     CHECK(pbl_slot_acquire(&s) == 1);
@@ -214,7 +214,7 @@ static void test_slots(void)
     CHECK(pbl_slot_acquire(&s) == 1);
     CHECK(pbl_slot_acquire(&s) == 0);
 
-    /* Threadmax 0: no limit, but always counted */
+    /* Threadmax 0: sin límite, pero siempre se cuenta */
     for (i = 0; i < 1000; i++) {
         CHECK(pbl_slot_acquire(&unlimited) == 1);
     }
@@ -241,7 +241,7 @@ static void *race_worker(void *arg)
     return NULL;
 }
 
-/* Concurrent workers never take more than Threadmax slots. */
+/* Los trabajadores concurrentes nunca toman más de Threadmax espacios. */
 static void test_slots_concurrent(void)
 {
     pthread_t t[RACE_THREADS];
@@ -259,9 +259,9 @@ static void test_slots_concurrent(void)
     CHECK(pbl_slot_count(&race) == 50);
 }
 
-/* A child writes to a socket whose reader is gone, as the statistics thread
- * does when a client disconnects early: with pbl_ignore_sigpipe() it gets
- * EPIPE and lives on; without it SIGPIPE kills it. */
+/* Un hijo escribe en un socket cuyo lector ya no existe, como lo hace el hilo de estadísticas
+ * cuando un cliente se desconecta antes de tiempo: con pbl_ignore_sigpipe() recibe
+ * EPIPE y sigue vivo; sin él SIGPIPE lo mata. */
 static int child_writes_to_closed_socket(int ignore)
 {
     int sv[2];
@@ -288,7 +288,7 @@ static int child_writes_to_closed_socket(int ignore)
 static void test_sigpipe(void)
 {
     CHECK(child_writes_to_closed_socket(1) == 0);
-    /* the check itself detects the failure mode it guards against */
+    /* la verificación misma detecta el modo de fallo contra el que protege */
     CHECK(child_writes_to_closed_socket(0) == 128 + SIGPIPE);
 }
 

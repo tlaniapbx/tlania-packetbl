@@ -5,8 +5,8 @@
 #include <ldns/ldns.h>
 
 /*
- * Create a resolver from a resolv.conf-style file (NULL: /etc/resolv.conf).
- * Returns -1 on failure, 0 on success.
+ * Crea un resolver a partir de un archivo estilo resolv.conf (NULL: /etc/resolv.conf).
+ * Devuelve -1 ante un fallo, 0 si tiene éxito.
  */
 static int configure_direct_nameserver(ldns_resolver **res, const char *filename)
 {
@@ -22,9 +22,9 @@ static int configure_direct_nameserver(ldns_resolver **res, const char *filename
 }
 
 /*
- * Query the A record of "domain_str".
- * Returns 1 when the name resolves (the address is listed), 0 otherwise,
- * including on timeouts and DNS errors.
+ * Consulta el registro A de "domain_str".
+ * Devuelve 1 cuando el nombre se resuelve (la dirección está listada), 0 en caso contrario,
+ * incluidos los tiempos de espera agotados y los errores de DNS.
  */
 static int dns_query(ldns_resolver *res, const char *domain_str)
 {
@@ -38,7 +38,7 @@ static int dns_query(ldns_resolver *res, const char *domain_str)
         return 0;
     }
 
-    /* IPv4 lists answer with A records. */
+    /* Las listas IPv4 responden con registros A. */
     p = ldns_resolver_query(res, domain, LDNS_RR_TYPE_A, LDNS_RR_CLASS_IN, LDNS_RD);
     if (p != NULL) {
         result = ldns_pkt_rr_list_by_type(p, LDNS_RR_TYPE_A, LDNS_SECTION_ANSWER);

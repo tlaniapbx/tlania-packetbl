@@ -7,11 +7,11 @@ Wants=network-online.target
 [Service]
 Type=simple
 EnvironmentFile=-/etc/sysconfig/packetbl
-# Statistics socket /run/packetbl/packetbl.sock (packetbl_getstat)
+# Socket de estadísticas /run/packetbl/packetbl.sock (packetbl_getstat)
 RuntimeDirectory=packetbl
 RuntimeDirectoryMode=0750
 ExecStartPre=-/usr/sbin/modprobe -q nfnetlink_queue
-# Chain "packetbl" in table inet issabel (queue num 1 bypass): fails open
+# Cadena "packetbl" en la tabla inet issabel (queue num 1 bypass): falla en abierto
 ExecStartPre=/usr/sbin/nft -f /usr/share/packetbl/packetbl.nft
 ExecStart=/usr/bin/packetbl -F $OPTIONS
 ExecStopPost=-/usr/sbin/nft delete chain inet issabel packetbl

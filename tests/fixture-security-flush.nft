@@ -1,7 +1,7 @@
-# Ruleset of issabel-security fwconfig for a disabled firewall
-# (fw_generate_flush(), contract D2): only the fail2ban drop path stays.
-# check_nft.sh loads it after packetbl.nft: it empties whitelist_v4 instead
-# of deleting it, so it must not fail while the packetbl chain uses the set.
+# Conjunto de reglas de issabel-security fwconfig para un firewall deshabilitado
+# (fw_generate_flush(), contrato D2): solo permanece la ruta de descarte de fail2ban.
+# check_nft.sh lo carga después de packetbl.nft: vacía whitelist_v4 en lugar de
+# eliminarlo, por lo que no debe fallar mientras la cadena de packetbl usa el conjunto.
 add table inet issabel
 add set inet issabel f2b_v4 { type ipv4_addr; flags timeout; }
 add set inet issabel f2b_v6 { type ipv6_addr; flags timeout; }

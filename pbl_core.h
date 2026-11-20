@@ -1,8 +1,8 @@
 /*
- * pbl_core.h - packet parsing and list decisions of packetbl.
+ * pbl_core.h - análisis de paquetes y decisiones de listas de packetbl.
  *
- * Everything here is free of netlink, DNS and global state so that it can be
- * linked into the daemon and into the test harness in tests/.
+ * Todo lo de aquí está libre de netlink, DNS y estado global, de modo que puede
+ * enlazarse en el demonio y en el arnés de pruebas de tests/.
  *
  * This program is free software; you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -18,7 +18,7 @@
 
 #define PBL_TH_SYN 0x02
 
-/* IPv4 source address (b1.b2.b3.b4 in network order) and ports. */
+/* Dirección de origen IPv4 (b1.b2.b3.b4 en orden de red) y puertos. */
 struct packet_info {
     uint8_t b1;
     uint8_t b2;
@@ -27,14 +27,14 @@ struct packet_info {
 
     int s_port;
     int d_port;
-    int protocol;   /* IP protocol number (6 TCP, 17 UDP, ...) */
-    int flags;      /* TCP flags, 0 for other protocols */
+    int protocol;   /* número de protocolo IP (6 TCP, 17 UDP, ...) */
+    int flags;      /* banderas TCP, 0 para otros protocolos */
 };
 
 struct cidr {
     uint32_t ip;
     uint32_t network;
-    uint32_t processed;        /* network, but as a bitmask */
+    uint32_t processed;        /* red, pero como máscara de bits */
 };
 
 struct config_entry {
@@ -44,24 +44,24 @@ struct config_entry {
     struct cidr cidr;
 };
 
-/* Packet filters taken from the configuration file. */
+/* Filtros de paquetes tomados del archivo de configuración. */
 struct pbl_filter_opts {
     int allow_non25;    /* AllowNonPort25 */
     int allow_nonsyn;   /* AllowNonSyn */
 };
 
-/* Result of pbl_parse_packet(). Anything but PBL_PKT_CHECK is accepted
- * by the daemon without any lookup. */
+/* Resultado de pbl_parse_packet(). Todo lo que no sea PBL_PKT_CHECK lo acepta
+ * el demonio sin ninguna búsqueda. */
 enum pbl_parse_result {
-    PBL_PKT_CHECK = 0,      /* IPv4 packet to look up */
-    PBL_PKT_NOT_IPV4,       /* IPv6 or garbage: accepted, never looked up */
-    PBL_PKT_TRUNCATED,      /* shorter than its own headers */
-    PBL_PKT_FILTERED        /* excluded by AllowNonPort25/AllowNonSyn */
+    PBL_PKT_CHECK = 0,      /* paquete IPv4 a consultar */
+    PBL_PKT_NOT_IPV4,       /* IPv6 o basura: aceptado, nunca consultado */
+    PBL_PKT_TRUNCATED,      /* más corto que sus propias cabeceras */
+    PBL_PKT_FILTERED        /* excluido por AllowNonPort25/AllowNonSyn */
 };
 
-/* Result of pbl_static_verdict(). */
+/* Resultado de pbl_static_verdict(). */
 enum pbl_list_result {
-    PBL_LIST_NONE = 0,      /* not in the static lists, ask the DNS lists */
+    PBL_LIST_NONE = 0,      /* no está en las listas estáticas, consultar las listas DNS */
     PBL_LIST_WHITELIST,     /* accept */
     PBL_LIST_BLACKLIST      /* drop */
 };
@@ -75,26 +75,26 @@ int pbl_static_verdict(const struct packet_info *ip,
                        const struct config_entry *whitelist,
                        const struct config_entry *blacklist);
 
-/* "a.b.c.d:sport.dport", the address in its normal order. */
+/* "a.b.c.d:sport.dport", la dirección en su orden normal. */
 void pbl_ip_string(const struct packet_info *ip, char *buf, size_t len);
-/* "d.c.b.a.zone", the DNSBL query name. Returns -1 if it does not fit. */
+/* "d.c.b.a.zone", el nombre de consulta DNSBL. Devuelve -1 si no cabe. */
 int pbl_dnsbl_name(const struct packet_info *ip, const char *zone, char *buf, size_t len);
 
-/* Worker thread accounting: every worker takes a slot before it is created
- * and gives it back when it ends. max == 0 means no limit (still counted). */
+/* Contabilidad de hilos trabajadores: cada trabajador toma un espacio antes de crearse
+ * y lo devuelve cuando termina. max == 0 significa sin límite (aun así se cuenta). */
 struct pbl_thread_slots {
     pthread_mutex_t lock;
     int count;
     int max;
 };
 
-int pbl_slot_acquire(struct pbl_thread_slots *s);  /* 1 = got a slot, 0 = full */
+int pbl_slot_acquire(struct pbl_thread_slots *s);  /* 1 = obtuvo un espacio, 0 = lleno */
 void pbl_slot_release(struct pbl_thread_slots *s);
 int pbl_slot_count(struct pbl_thread_slots *s);
 
-/* Ignore SIGPIPE for the whole process: a statistics client that closes
- * its socket early makes the write fail with EPIPE instead of killing the
- * daemon. Returns 0, or -1 when sigaction fails. */
+/* Ignora SIGPIPE en todo el proceso: un cliente de estadísticas que cierra
+ * su socket antes de tiempo hace fallar la escritura con EPIPE en lugar de matar al
+ * demonio. Devuelve 0, o -1 cuando falla sigaction. */
 int pbl_ignore_sigpipe(void);
 
 #endif

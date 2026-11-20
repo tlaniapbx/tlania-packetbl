@@ -1,6 +1,6 @@
 #!/bin/sh
-# Static checks of the packaging: spec, systemd unit, sysconfig, fail2ban
-# files and build files.
+# Verificaciones estáticas del empaquetado: spec, unidad systemd, sysconfig, archivos de fail2ban
+# y archivos de compilación.
 
 cd "$(dirname "$0")/.." || exit 1
 SPEC=issabel-packetbl.spec
@@ -8,7 +8,7 @@ UNIT=packetbl.service
 fail=0
 ok() { echo "ok - $1"; }
 ko() { echo "not ok - $1"; fail=1; }
-# The spec without comments and %changelog, for "must not contain" checks
+# El spec sin comentarios ni %changelog, para verificaciones de "no debe contener"
 BODY=$(mktemp) || exit 1
 trap 'rm -f "$BODY"' EXIT
 sed '/^%changelog/,$d' "$SPEC" | grep -v '^[[:space:]]*#' > "$BODY"
@@ -29,7 +29,7 @@ for br in gcc make dotconf-devel libnetfilter_queue-devel ldns-devel systemd-rpm
 done
 no_ "grep -q 'BuildRequires:.*/usr/include' $SPEC" 'no file-path BuildRequires'
 
-# Runtime requirements (S3, D3)
+# Requisitos de ejecución (S3, D3)
 for r in nftables issabel-security fail2ban-server curl; do
     yes_ "grep -Eq '^Requires:[[:space:]]+$r' $SPEC" "Requires $r"
 done
@@ -50,7 +50,7 @@ yes_ "grep -qx 'ExecStopPost=-/usr/sbin/nft delete chain inet issabel packetbl' 
 no_ "grep -Eq 'PIDFile|-p */var/run' $UNIT packetbl.sysconfig" 'no PID file in the unit or sysconfig'
 yes_ "grep -Fq '%config(noreplace) %{_sysconfdir}/sysconfig/packetbl' $SPEC" 'sysconfig is %config(noreplace)'
 
-# Stats socket and C fixes (S4)
+# Socket de estadísticas y correcciones de C (S4)
 yes_ "grep -q '\"/run/packetbl/packetbl.sock\"' packetbl.h" 'stats socket in /run/packetbl'
 no_ "grep -q '/tmp/' packetbl.h packetbl.c packetbl_getstat.c" 'no /tmp socket'
 no_ "grep -Eq 'stat\\(.*\\) *== *ENOENT' packetbl.c" 'stat() result is not compared with ENOENT'

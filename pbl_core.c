@@ -1,5 +1,5 @@
 /*
- * pbl_core.c - packet parsing and list decisions of packetbl.
+ * pbl_core.c - análisis de paquetes y decisiones de listas de packetbl.
  *
  * Copyright 2004 Russell Miller
  * Copyright 2017 Alvaro Cano <alvaro.cano@zevenet.com>
@@ -21,12 +21,12 @@
 #define IPV4_MIN_HEADER 20
 
 /*
- * Fill "ip" from the raw IPv4 packet handed over by NFQUEUE.
+ * Rellena "ip" a partir del paquete IPv4 en bruto entregado por NFQUEUE.
  *
- * Only IPv4 is handled: the nftables rule queues "meta nfproto ipv4" only and
- * the daemon binds AF_INET only, so an IPv6 packet here is unexpected and is
- * accepted without any lookup (PBL_PKT_NOT_IPV4). Every read is bounded by
- * "len"; a packet too short for its own headers is PBL_PKT_TRUNCATED.
+ * Solo se maneja IPv4: la regla de nftables encola únicamente "meta nfproto ipv4" y
+ * el demonio enlaza solo AF_INET, por lo que un paquete IPv6 aquí es inesperado y se
+ * acepta sin ninguna búsqueda (PBL_PKT_NOT_IPV4). Toda lectura está acotada por
+ * "len"; un paquete demasiado corto para sus propias cabeceras es PBL_PKT_TRUNCATED.
  */
 int pbl_parse_packet(const unsigned char *payload, size_t len,
                      const struct pbl_filter_opts *opts, struct packet_info *ip)
@@ -53,14 +53,14 @@ int pbl_parse_packet(const unsigned char *payload, size_t len,
     ip->b3 = payload[14];
     ip->b4 = payload[15];
 
-    /* Ports: first four bytes of the TCP and UDP headers. */
+    /* Puertos: los primeros cuatro bytes de las cabeceras TCP y UDP. */
     if (len < header_size + 4) {
         return PBL_PKT_TRUNCATED;
     }
     ip->s_port = payload[header_size] * 256 + payload[header_size + 1];
     ip->d_port = payload[header_size + 2] * 256 + payload[header_size + 3];
 
-    /* TCP flags: byte 14 of the TCP header. Other protocols have none. */
+    /* Banderas TCP: byte 14 de la cabecera TCP. Otros protocolos no las tienen. */
     if (ip->protocol == IPPROTO_TCP_NUM) {
         if (len < header_size + 14) {
             return PBL_PKT_TRUNCATED;
@@ -72,7 +72,7 @@ int pbl_parse_packet(const unsigned char *payload, size_t len,
         if (opts->allow_non25 == 0 && ip->d_port != 25) {
             return PBL_PKT_FILTERED;
         }
-        /* The SYN filter only makes sense for TCP. */
+        /* El filtro SYN solo tiene sentido para TCP. */
         if (opts->allow_nonsyn == 0 && ip->protocol == IPPROTO_TCP_NUM
                 && (ip->flags & PBL_TH_SYN) == 0) {
             return PBL_PKT_FILTERED;
@@ -82,7 +82,7 @@ int pbl_parse_packet(const unsigned char *payload, size_t len,
     return PBL_PKT_CHECK;
 }
 
-/* One decimal octet (1-3 digits, 0-255) ending at '.', '/' or the end. */
+/* Un octeto decimal (1-3 dígitos, 0-255) que termina en '.', '/' o al final. */
 static const char *parse_octet(const char *p, unsigned int *out)
 {
     unsigned int v = 0;
@@ -103,8 +103,8 @@ static const char *parse_octet(const char *p, unsigned int *out)
 }
 
 /*
- * Parse ce->string as "a.b.c.d" (a single host, /32) or "a.b.c.d/n" with
- * n in 0..32. Returns 0 on success, -1 on a malformed entry.
+ * Analiza ce->string como "a.b.c.d" (un solo host, /32) o "a.b.c.d/n" con
+ * n en 0..32. Devuelve 0 si tiene éxito, -1 ante una entrada mal formada.
  */
 int parse_cidr(struct config_entry *ce)
 {
@@ -148,13 +148,13 @@ int parse_cidr(struct config_entry *ce)
     ce->cidr.network = bits;
     ce->cidr.processed = bits == 0 ? 0 : 0xffffffffU << (32 - bits);
     ce->cidr.ip = (oct[0] << 24) | (oct[1] << 16) | (oct[2] << 8) | oct[3];
-    /* Mask out the host bits, they only confuse the comparison. */
+    /* Enmascarar los bits de host, solo confunden la comparación. */
     ce->cidr.ip &= ce->cidr.processed;
 
     return 0;
 }
 
-/* 1 if "ip" is inside one of the CIDRs of "list", 0 otherwise. */
+/* 1 si "ip" está dentro de uno de los CIDR de "list", 0 en caso contrario. */
 int check_packet_list(const struct packet_info *ip, const struct config_entry *list)
 {
     uint32_t addr;
@@ -174,7 +174,7 @@ int check_packet_list(const struct packet_info *ip, const struct config_entry *l
     return 0;
 }
 
-/* Static lists first: the whitelist wins over the blacklist. */
+/* Primero las listas estáticas: la lista blanca prevalece sobre la lista negra. */
 int pbl_static_verdict(const struct packet_info *ip,
                        const struct config_entry *whitelist,
                        const struct config_entry *blacklist)

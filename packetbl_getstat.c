@@ -17,21 +17,21 @@ int main(int argc, char **argv) {
 	int connectret;
 	ssize_t readret;
 
-	/* Process command line arguments, if any. */
+	/* Procesar los argumentos de la línea de comandos, si los hay. */
 	if (argc > 1) {
 		if (argv[1] != NULL) {
 			socketpath = argv[1];
 		}
 	}
 
-	/* Create a UNIX domain socket. */
+	/* Crear un socket de dominio UNIX. */
 	sockfd = socket(PF_UNIX, SOCK_STREAM, 0);
 	if (sockfd < 0) {
 		perror("socket");
 		exit(EXIT_FAILURE);
 	}
 
-	/* Connect to our predetermined socket. */
+	/* Conectar a nuestro socket predeterminado. */
 	memset(&sockinfo, 0, sizeof(sockinfo));
 	sockinfo.sun_family = AF_UNIX;
 	if (strlen(socketpath) >= sizeof(sockinfo.sun_path)) {
@@ -46,14 +46,14 @@ int main(int argc, char **argv) {
 		exit(EXIT_FAILURE);
 	}
 
-	/* Read all the data available. */
+	/* Leer todos los datos disponibles. */
 	while (1) {
 		readret = read(sockfd, buf, sizeof(buf));
 		if (readret <= 0) break;
 		if (fwrite(buf, 1, (size_t)readret, stdout) != (size_t)readret) break;
 	}
 
-	/* All done! */
+	/* ¡Listo! */
 	close(sockfd);
 
 	return 0;

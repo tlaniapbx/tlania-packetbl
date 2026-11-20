@@ -61,15 +61,15 @@
 #  endif
 #endif
 
-/* Bytes of each queued packet copied to user space: enough for an IPv4
- * header with options (60) plus the first 14 bytes of TCP or UDP. */
+/* Bytes de cada paquete en cola copiados al espacio de usuario: suficientes para una cabecera IPv4
+ * con opciones (60) más los primeros 14 bytes de TCP o UDP. */
 #define PBL_COPY_RANGE 256
 
 #define MAXBUF      4096
 #define IPSTR_LEN   64
 #define DNSNAME_LEN 512
 
-/* worker thread argument */
+/* argumento del hilo trabajador */
 struct thr_arg {
     struct nfq_q_handle *queue_handle;
     struct packet_info ip;
@@ -81,7 +81,7 @@ struct config_entry *whitelistbl = NULL;
 struct config_entry *blacklist = NULL;
 struct config_entry *whitelist = NULL;
 
-/* Execution parameters */
+/* Parámetros de ejecución */
 static int arg_debug = 0;
 static int arg_quiet = 0;
 static int arg_foreground = 0;
@@ -98,7 +98,7 @@ static pthread_mutex_t lock_queue = PTHREAD_MUTEX_INITIALIZER;
 static pthread_mutex_t lock_cache = PTHREAD_MUTEX_INITIALIZER;
 #endif
 
-/* Worker threads alive; Threadmax is enforced on it. */
+/* Hilos trabajadores vivos; Threadmax se aplica sobre este valor. */
 static struct pbl_thread_slots thread_slots = { PTHREAD_MUTEX_INITIALIZER, 0, 0 };
 static pthread_attr_t thr_attr;
 
@@ -136,7 +136,7 @@ struct config {
 };
 static struct config conf = { 0, 0, 1, 0, LOG_DAEMON, 5, 0, 1, 0, 0, 0 };
 
-/* Counters are updated by every worker thread: always atomically. */
+/* Los contadores los actualiza cada hilo trabajador: siempre de forma atómica. */
 struct pbl_stat_info {
     uint32_t cacheaccept;
     uint32_t cachereject;
@@ -199,7 +199,7 @@ static const configoption_t options[] = {
     LAST_CONTEXT_OPTION
 };
 
-/* Only async-signal-safe calls here. */
+/* Aquí solo llamadas seguras para señales asíncronas. */
 static void sig_term_handler(int signum)
 {
     (void)signum;
@@ -218,12 +218,12 @@ static void catch_sigterm(void)
     sigemptyset(&sa.sa_mask);
     sigaction(SIGTERM, &sa, NULL);
     sigaction(SIGINT, &sa, NULL);
-    /* A statistics client closing its socket early must not kill us */
+    /* Un cliente de estadísticas que cierra su socket antes de tiempo no debe matarnos */
     pbl_ignore_sigpipe();
 }
 
 /*
- * Log to syslog and, with a debug level above "debug", to stdout.
+ * Registra en syslog y, con un nivel de depuración superior a "debug", en stdout.
  */
 void logmsg(const int debug, const int priority, const char *fmt, ...)
 {
@@ -260,8 +260,8 @@ static void write_pidfile(pid_t pid)
 }
 
 /*
- * Become a daemon: close standard in/out/err, start a new session and fork.
- * The parent writes the child PID to the PID file (-p) and exits.
+ * Convertirse en demonio: cierra stdin/stdout/stderr, inicia una nueva sesión y hace fork.
+ * El padre escribe el PID del hijo en el archivo PID (-p) y termina.
  */
 static void daemonize(void)
 {
@@ -290,7 +290,7 @@ static void daemonize(void)
 }
 
 #ifdef USE_CACHE
-/* Hash of the address; at most 21675, reduced modulo the cache size. */
+/* Hash de la dirección; como máximo 21675, reducido módulo el tamaño de la caché. */
 static uint32_t packet_cache_hash(const struct packet_info *ip)
 {
     uint32_t hash;
@@ -323,8 +323,8 @@ static uint32_t packet_info_to_ip(const struct packet_info *ip)
 #endif
 
 /*
- * Decide NF_ACCEPT or NF_DROP for one IPv4 source address: cache, static
- * whitelist, static blacklist, DNS whitelists, DNS blacklists, fallthrough.
+ * Decide NF_ACCEPT o NF_DROP para una dirección de origen IPv4: caché, lista blanca
+ * estática, lista negra estática, listas blancas DNS, listas negras DNS, caso por defecto.
  */
 static int packet_check_ip(const struct packet_info *ip)
 {
@@ -415,7 +415,7 @@ static int packet_check_ip(const struct packet_info *ip)
     return retval;
 }
 
-/* Worker thread: look up one packet and give its verdict. */
+/* Hilo trabajador: busca un paquete y da su veredicto. */
 static void *pbl_worker(void *arguments)
 {
     struct thr_arg *arg = arguments;
@@ -442,7 +442,7 @@ static void *pbl_worker(void *arguments)
     return NULL;
 }
 
-/* At most one "thread limit" message per second under a flood. */
+/* Como máximo un mensaje de "límite de hilos" por segundo bajo una inundación. */
 static void log_thread_limit(void)
 {
     static time_t last;
@@ -456,8 +456,8 @@ static void log_thread_limit(void)
 }
 
 /*
- * NFQUEUE callback, runs in the main thread: parse the packet and hand it to
- * a new worker thread. Every path gives the packet a verdict.
+ * Callback de NFQUEUE, se ejecuta en el hilo principal: analiza el paquete y lo entrega a
+ * un nuevo hilo trabajador. Todo camino da un veredicto al paquete.
  */
 static int callback_threads(struct nfq_q_handle *qh, struct nfgenmsg *nfmsg,
                             struct nfq_data *nfa, void *data)
@@ -528,8 +528,8 @@ static int callback_threads(struct nfq_q_handle *qh, struct nfgenmsg *nfmsg,
 }
 
 /*
- * Give a verdict. Verdicts are sent from many threads over the one netlink
- * socket, so they are serialized. DryRun turns every verdict into NF_ACCEPT.
+ * Da un veredicto. Los veredictos se envían desde muchos hilos por el único socket
+ * netlink, por lo que se serializan. DryRun convierte todo veredicto en NF_ACCEPT.
  */
 static void pbl_set_verdict(struct nfq_q_handle *h, uint32_t id, unsigned int verdict)
 {
@@ -568,10 +568,10 @@ int main(int argc, char **argv)
 
     catch_sigterm();
 
-    /* Parse execution arguments. */
+    /* Analizar los argumentos de ejecución. */
     parse_arguments(argc, argv);
 
-    /* Parse our configuration data. */
+    /* Analizar nuestros datos de configuración. */
     parse_config();
 
     if (conf.dryrun == 1 && conf.log_level < 5) {
@@ -625,7 +625,7 @@ int main(int argc, char **argv)
         nfqueue_hint();
         exit(EXIT_FAILURE);
     }
-    /* nfq_(un)bind_pf are no-ops on Linux >= 3.8; kept for older kernels. */
+    /* nfq_(un)bind_pf no hacen nada en Linux >= 3.8; se conservan para kernels más antiguos. */
     logmsg(2, LOG_DEBUG, "unbinding nfq handle...");
     if (nfq_unbind_pf(h, AF_INET) < 0) {
         logmsg(1, LOG_ERR, "Couldn't unbind nf_queue handler for AF_INET");
@@ -644,7 +644,7 @@ int main(int argc, char **argv)
         exit(EXIT_FAILURE);
     }
 
-    /* Fail open: the kernel accepts packets when the queue is full. */
+    /* Falla en abierto: el kernel acepta paquetes cuando la cola está llena. */
     logmsg(2, LOG_DEBUG, "Configuring fail-open flag...");
     if (nfq_set_queue_flags(handle, mask, flags) == -1) {
         logmsg(1, LOG_WARNING, "nfq_set_queue_flags(FAIL_OPEN) failed");
@@ -664,8 +664,8 @@ int main(int argc, char **argv)
 
     logmsg(1, LOG_INFO, "packetbl started successfully");
 
-    /* Main packet processing loop: ends only on a signal. The callback runs
-     * here and gives verdicts through pbl_set_verdict(). */
+    /* Bucle principal de procesamiento de paquetes: termina solo con una señal. El callback se ejecuta
+     * aquí y da veredictos mediante pbl_set_verdict(). */
     fd = nfq_fd(h);
     logmsg(2, LOG_DEBUG, "Entering main loop.");
     while (1) {
@@ -676,7 +676,7 @@ int main(int argc, char **argv)
             continue;
         }
         if (rv < 0 && errno == ENOBUFS) {
-            /* The kernel dropped (fail-open: accepted) messages. */
+            /* El kernel descartó mensajes (falla en abierto: aceptados). */
             logmsg(1, LOG_WARNING, "NFQUEUE receive buffer overrun");
             continue;
         }
@@ -689,8 +689,8 @@ int main(int argc, char **argv)
 }
 
 /*
- * Parse the configuration file. Aborts the program when it is unreadable,
- * so it is only called during start-up.
+ * Analiza el archivo de configuración. Aborta el programa cuando no se puede leer,
+ * por lo que solo se llama durante el arranque.
  */
 void parse_config(void)
 {
@@ -727,7 +727,7 @@ void print_help(void)
 }
 
 /*
- * Parse the command line. Errors abort the program.
+ * Analiza la línea de comandos. Los errores abortan el programa.
  */
 void parse_arguments(int argc, char **argv)
 {
@@ -975,8 +975,8 @@ static DOTCONF_CB(host_section_open)
 }
 
 /*
- * 1 if "ip" is listed in one of the DNS lists of "list", 0 otherwise
- * (also when the lookup itself fails).
+ * 1 si "ip" está listada en una de las listas DNS de "list", 0 en caso contrario
+ * (también cuando falla la propia consulta).
  */
 int check_packet_dnsbl(const struct packet_info *ip, const struct config_entry *list)
 {
@@ -1022,8 +1022,8 @@ int check_packet_dnsbl(const struct packet_info *ip, const struct config_entry *
 
 #ifdef USE_SOCKSTAT
 /*
- * Statistics thread: serves a text report on the UNIX socket SOCKSTAT_PATH
- * (/run/packetbl/packetbl.sock by default, directory created by the unit).
+ * Hilo de estadísticas: sirve un informe de texto en el socket UNIX SOCKSTAT_PATH
+ * (/run/packetbl/packetbl.sock por defecto, directorio creado por la unidad).
  */
 static void *pbl_sockstat_thread(void *tdata)
 {
@@ -1036,7 +1036,7 @@ static void *pbl_sockstat_thread(void *tdata)
 
     (void)tdata;
 
-    /* Delete any stray socket left lying around. */
+    /* Eliminar cualquier socket residual que haya quedado. */
     unlink(SOCKSTAT_PATH);
 
     master_sockfd = socket(PF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
@@ -1054,7 +1054,7 @@ static void *pbl_sockstat_thread(void *tdata)
     }
     strcpy(sockinfo.sun_path, SOCKSTAT_PATH);
 
-    /* Only root (and its group) may read the statistics. */
+    /* Solo root (y su grupo) puede leer las estadísticas. */
     old_umask = umask(0117);
     if (bind(master_sockfd, (struct sockaddr *)&sockinfo, sizeof(sockinfo)) < 0) {
         umask(old_umask);
