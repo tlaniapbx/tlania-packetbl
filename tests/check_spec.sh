@@ -96,6 +96,6 @@ rm -rf "$MIG"
 yes_ "grep -Eqx 'Obsoletes:[[:space:]]*issabel-packetbl < %\{version\}-%\{release\}' $SPEC" 'Obsoletes issabel-packetbl < %{version}-%{release}'
 yes_ "grep -Eqx 'Provides:[[:space:]]*issabel-packetbl = %\{version\}-%\{release\}' $SPEC" 'Provides issabel-packetbl = %{version}-%{release}'
 yes_ "grep -Eqx 'Release:[[:space:]]*8%\{\?dist\}' $SPEC" 'Release 8'
-yes_ "grep -Eq '^\* Sat Nov 21 2026 .* - 1\.0-8$' $SPEC && grep -Eqx -- '- Renamed from [a-z]+-packetbl; part of Tlania 1\.0\.' $SPEC" 'rename changelog entry 1.0-8'
+yes_ "grep -Eq '^\* Sat Nov 21 2026 .* - 1\.0-8$' $SPEC && grep -Eqx -- '- Renamed from [a-z]+-packetbl; part of Tlania 0\.1\.0 alpha\.' $SPEC" 'rename changelog entry 1.0-8'
 
 exit $fail

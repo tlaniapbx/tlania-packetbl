@@ -110,7 +110,7 @@ fi
 
 %changelog
 * Sat Nov 21 2026 Evert Daniel Romero Garrido <taniapbx@gmail.com> - 1.0-8
-- Renamed from issabel-packetbl; part of Tlania 1.0.
+- Renamed from issabel-packetbl; part of Tlania 0.1.0 alpha.
 
 * Sat Nov 21 2026 Evert Daniel Romero Garrido <taniapbx@gmail.com> - 1.0-7
 - RBL off by default: packetbl.conf ships no blacklistbl zone (no DNSBL
