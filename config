@@ -1,7 +1,6 @@
 <host>
-    # blacklistbl/whitelistbl domain
-    blacklistbl   rbl.issabel.guru
-    blacklistbl   zen.spamhaus.org
+    # blacklistbl/whitelistbl domain (none by default; example:)
+    #blacklistbl   zen.spamhaus.org
         
     # whitelist/blacklist cidr
     blacklist    4.87.4.4  # this IP is a example

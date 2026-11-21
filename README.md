@@ -1,4 +1,4 @@
-# [PacketBL](https://www.issabel.org)
+# PacketBL
 
 PacketBL es un fork de la versión de Zevenet del programa PacketBL original desarrollado por
 Russell Miller.
@@ -7,8 +7,10 @@ Conecta netfilter con el espacio de usuario para comprobar si una IP de origen e
 usando un servidor DNS como base de datos en tiempo real (RBL o DNSBL). Recibe los paquetes por
 la cola de netfilter (NFQUEUE) y rechaza o descarta la conexión si el servidor DNS resuelve la
 IP consultada. Las listas negras las mantienen proveedores de seguridad especializados (ver
-https://en.wikipedia.org/wiki/Comparison_of_DNS_blacklists); la lista negra de VoIP de Issabel
-es `rbl.issabel.guru`. Funciones: un hilo por paquete revisado, consultas directas a un
+https://en.wikipedia.org/wiki/Comparison_of_DNS_blacklists). En Tlania no se consulta ni se
+informa a ningún RBL por defecto: el administrador agrega sus zonas `blacklistbl` en
+`/etc/packetbl/packetbl.conf` y, para informar bloqueos, la `url` de la acción `issabelrbl`
+(`/etc/fail2ban/action.d/issabelrbl.local`). Funciones: un hilo por paquete revisado, consultas directas a un
 servidor DNS determinado, aceptación de paquetes cuando la cola está llena (fail-over, desde
 Linux 3.6), tamaño de cola configurable y archivo de configuración elegible con `-f`.
 

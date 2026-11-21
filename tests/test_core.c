@@ -192,9 +192,9 @@ static void test_strings(void)
     CHECK(strcmp(buf, "-") == 0);
 
     /* Las listas DNS se consultan con la dirección invertida */
-    CHECK(pbl_dnsbl_name(&ip, "rbl.issabel.guru", buf, sizeof(buf)) == 0);
-    CHECK(strcmp(buf, "7.113.0.203.rbl.issabel.guru") == 0);
-    CHECK(pbl_dnsbl_name(&ip, "rbl.issabel.guru", tiny, sizeof(tiny)) == -1);
+    CHECK(pbl_dnsbl_name(&ip, "rbl.example.net", buf, sizeof(buf)) == 0);
+    CHECK(strcmp(buf, "7.113.0.203.rbl.example.net") == 0);
+    CHECK(pbl_dnsbl_name(&ip, "rbl.example.net", tiny, sizeof(tiny)) == -1);
 }
 
 static void test_slots(void)

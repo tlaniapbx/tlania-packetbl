@@ -3,9 +3,9 @@
 Summary: Packet Blacklist
 Name: issabel-packetbl
 Version: 1.0
-Release: 6%{?dist}
+Release: 7%{?dist}
 License: GPL-2.0-or-later
-Url: http://www.issabel.org
+Url: https://github.com/tlaniapbx/tlania-distro
 Source0: issabel-%{modname}-%{version}.tar.gz
 
 # EL10: libnetfilter_queue-devel y dotconf-devel vienen de CRB/EPEL
@@ -60,6 +60,19 @@ if [ -f /etc/fail2ban/jail.local ] \
     && grep -q '^#END packetbl' /etc/fail2ban/jail.local ; then
     sed -i '/^#START packetbl/,/^#END packetbl/d' /etc/fail2ban/jail.local
 fi
+# BEGIN rbl-off
+# Tlania T3.7: el RBL de Issabel queda apagado también en sistemas actualizados
+# (archivos %config modificados que rpm no reemplaza): se comenta su consulta DNSBL
+# y se vacía su URL de reporte; los RBL propios no se tocan.
+PBL_CONF=${PBL_CONF:-/etc/packetbl/packetbl.conf}
+RBL_ACTION=${RBL_ACTION:-/etc/fail2ban/action.d/issabelrbl.conf}
+if [ -f "$PBL_CONF" ] ; then
+    sed -i 's|^\([[:space:]]*\)\(blacklistbl[[:space:]][[:space:]]*rbl\.issabel\.guru\)[[:space:]]*$|\1#\2  # Issabel RBL, off (Tlania)|' "$PBL_CONF"
+fi
+if [ -f "$RBL_ACTION" ] ; then
+    sed -i 's|^url[[:space:]]*=[[:space:]]*https://rbl\.issabel\.guru/*[[:space:]]*$|url =|' "$RBL_ACTION"
+fi
+# END rbl-off
 # La unidad ejecuta packetbl en primer plano (-F): sin archivo PID.
 if [ -f /etc/sysconfig/packetbl ] ; then
     sed -i 's|[[:space:]]*-p[[:space:]]*/var/run/packetbl\.pid||' /etc/sysconfig/packetbl
@@ -93,6 +106,13 @@ fi
 %config(noreplace) %{_sysconfdir}/fail2ban/jail.d/packetbl.conf
 
 %changelog
+* Sat Nov 21 2026 Evert Daniel Romero Garrido <taniapbx@gmail.com> - 1.0-7
+- RBL off by default: packetbl.conf ships no blacklistbl zone (no DNSBL
+  lookups) and the issabelrbl report action has an empty url (nothing is
+  reported); both are set by the administrator. %post comments out the
+  Issabel RBL (rbl.issabel.guru) and empties its report url on upgraded
+  systems; own RBLs are kept.
+
 * Wed Nov 18 2026 Evert Daniel Romero Garrido <taniapbx@gmail.com> - 1.0-6
 - SIGPIPE ignored: a statistics client closing its socket early no longer
   kills the daemon.

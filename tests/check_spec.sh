@@ -66,7 +66,30 @@ yes_ "grep -Fq '%{_sysconfdir}/fail2ban/jail.d/packetbl.conf' $SPEC" 'jail.d dro
 yes_ "grep -qx '\\[asterisk\\]' issabel/jail-packetbl.conf && grep -Fqx 'action = %(known/action)s' issabel/jail-packetbl.conf && grep -qx '  *issabelrbl' issabel/jail-packetbl.conf" 'drop-in appends issabelrbl to the known asterisk action'
 no_ "grep -Eq '^(banaction|enabled|logpath|maxretry|bantime)' issabel/jail-packetbl.conf" 'drop-in does not replace the security jail settings'
 no_ "grep -q wget issabel/issabelrbl.conf" 'report action without wget'
-yes_ "grep -q '^url = https://' issabel/issabelrbl.conf && grep -q '^actionban = /usr/libexec/packetbl-rbl-report <ip> <failures> <url>\$' issabel/issabelrbl.conf" 'report action over https through the validating helper'
+yes_ "grep -q '^actionban = /usr/libexec/packetbl-rbl-report <ip> <failures> <url>\$' issabel/issabelrbl.conf" 'report action through the validating helper'
+
+# RBL apagado por defecto (Tlania T3.7, D12): sin consultas DNSBL ni reportes hasta que el
+# administrador configure su lista
+no_ "grep -Eq '^[[:space:]]*(blacklistbl|whitelistbl)[[:space:]]' etc/packetbl.conf" 'no DNSBL lookups by default (no active blacklistbl/whitelistbl)'
+yes_ "grep -Eq '^[[:space:]]*#[[:space:]]*blacklistbl[[:space:]]' etc/packetbl.conf" 'packetbl.conf documents how to add a blacklistbl'
+yes_ "grep -qx 'url =' issabel/issabelrbl.conf" 'RBL reporting off by default (empty url)'
+no_ "grep -rqi 'issabel\.guru' etc/ config issabel/ packetbl.sysconfig" 'no Issabel RBL in shipped configuration'
+yes_ "grep -Fq '# BEGIN rbl-off' $SPEC && grep -Fq '# END rbl-off' $SPEC" '%post turns the old Issabel RBL off on upgrades'
 no_ "grep -q 'no-check-certificate\\|--insecure\\| -k ' issabel/issabelrbl.conf issabel/packetbl-rbl-report" 'TLS certificates verified'
+
+# %post en un sistema actualizado: la línea activa del RBL de Issabel se comenta, la URL de
+# reporte se vacía, el resto (otros RBL, otras claves) no cambia; dos veces = sin cambios
+MIG=$(mktemp -d) || exit 1
+sed -n '/# BEGIN rbl-off/,/# END rbl-off/p' "$SPEC" > "$MIG/mig.sh"
+printf '<host>\n    blacklistbl   rbl.issabel%s\n    blacklistbl   zen.spamhaus.org\n    whitelist    10.0.0.0/8\n</host>\n' .guru > "$MIG/packetbl.conf"
+printf '[Definition]\nactionban = x\n[Init]\nurl = https://rbl.issabel%s\n' .guru > "$MIG/issabelrbl.conf"
+cp "$MIG/packetbl.conf" "$MIG/own.conf"; sed -i 's/rbl\.issabel\.guru/rbl.example.net/' "$MIG/own.conf"
+for i in 1 2; do PBL_CONF="$MIG/packetbl.conf" RBL_ACTION="$MIG/issabelrbl.conf" sh "$MIG/mig.sh"; done
+PBL_CONF="$MIG/own.conf" RBL_ACTION="$MIG/none.conf" sh "$MIG/mig.sh"
+OFF=$(printf '    #blacklistbl   rbl.issabel%s  # Issabel RBL, off (Tlania)' .guru)
+yes_ "grep -qxF '$OFF' $MIG/packetbl.conf && grep -qx '    blacklistbl   zen.spamhaus.org' $MIG/packetbl.conf && [ \$(grep -c blacklistbl $MIG/packetbl.conf) = 2 ]" 'upgrade: Issabel RBL lookup commented once, other RBL kept'
+yes_ "grep -qx 'url =' $MIG/issabelrbl.conf && grep -qx 'actionban = x' $MIG/issabelrbl.conf" 'upgrade: Issabel RBL report url emptied, rest kept'
+yes_ "grep -qx '    blacklistbl   rbl.example.net' $MIG/own.conf && [ ! -e $MIG/none.conf ]" 'upgrade: an own RBL is kept, missing files are not created'
+rm -rf "$MIG"
 
 exit $fail

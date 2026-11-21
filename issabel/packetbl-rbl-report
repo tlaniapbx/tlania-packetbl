@@ -1,15 +1,16 @@
 #!/bin/bash
 # packetbl-rbl-report IP FAILURES [URL]
 #
-# Acción issabelrbl de Fail2Ban: informa una dirección bloqueada al RBL de Issabel
-# (GET URL/report/?ip=IP&count=FAILURES). Cada argumento se valida y
-# curl se ejecuta sin shell, solo por https.
+# Acción issabelrbl de Fail2Ban: informa una dirección bloqueada a un RBL
+# (GET URL/report/?ip=IP&count=FAILURES). Sin URL (el valor por defecto de la
+# acción) no informa nada. Cada argumento se valida y curl se ejecuta sin shell,
+# solo por https.
 
 set -u
 
 ip=${1-}
 count=${2-}
-url=${3:-https://rbl.issabel.guru}
+url=${3-}
 
 die() {
     echo "packetbl-rbl-report: $*" >&2
@@ -35,6 +36,9 @@ if [[ $ip =~ ^(10|127|0)\. || $ip =~ ^192\.168\. || $ip =~ ^169\.254\. \
 fi
 
 [[ $count =~ ^[0-9]{1,9}$ ]] || die "invalid failure count"
+
+# Informe apagado (Tlania T3.7): sin RBL configurado no hay ninguna petición
+[ -n "$url" ] || exit 0
 
 [[ $url =~ ^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?(/[A-Za-z0-9._~/-]*)?$ ]] || die "invalid URL (https only)"
 
