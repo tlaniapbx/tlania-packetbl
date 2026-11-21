@@ -23,7 +23,7 @@ Requires:       tlania-security
 Requires:       fail2ban-server >= 1.1
 Requires:       curl
 Requires:       kmod
-# D5: reemplaza al paquete issabel-packetbl en la actualización
+# D5: ruta de actualización desde el paquete con el nombre anterior
 Obsoletes:      issabel-packetbl < %{version}-%{release}
 Provides:       issabel-packetbl = %{version}-%{release}
 %{?systemd_requires}
