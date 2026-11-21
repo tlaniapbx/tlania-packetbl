@@ -112,6 +112,7 @@ fi
   reported); both are set by the administrator. %post comments out the
   Issabel RBL (rbl.issabel.guru) and empties its report url on upgraded
   systems; own RBLs are kept.
+- License tag in SPDX form (GPL-2.0-or-later), matching the license texts and source headers (license text file added).
 
 * Wed Nov 18 2026 Evert Daniel Romero Garrido <taniapbx@gmail.com> - 1.0-6
 - SIGPIPE ignored: a statistics client closing its socket early no longer
