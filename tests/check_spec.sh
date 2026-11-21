@@ -3,7 +3,7 @@
 # y archivos de compilación.
 
 cd "$(dirname "$0")/.." || exit 1
-SPEC=issabel-packetbl.spec
+SPEC=tlania-packetbl.spec
 UNIT=packetbl.service
 fail=0
 ok() { echo "ok - $1"; }
@@ -30,7 +30,7 @@ done
 no_ "grep -q 'BuildRequires:.*/usr/include' $SPEC" 'no file-path BuildRequires'
 
 # Requisitos de ejecución (S3, D3)
-for r in nftables issabel-security fail2ban-server curl; do
+for r in nftables tlania-security fail2ban-server curl; do
     yes_ "grep -Eq '^Requires:[[:space:]]+$r' $SPEC" "Requires $r"
 done
 
@@ -43,10 +43,10 @@ yes_ "grep -Fq '%systemd_postun_with_restart packetbl.service' $SPEC" '%systemd_
 no_ "grep -Eq '^systemctl (stop|start|restart)' $SPEC" 'no raw systemctl stop/start in scriptlets'
 yes_ "grep -qx 'Type=simple' $UNIT && grep -q '^ExecStart=/usr/bin/packetbl -F ' $UNIT" 'Type=simple with -F (foreground)'
 yes_ "grep -qx 'RuntimeDirectory=packetbl' $UNIT" 'RuntimeDirectory=packetbl'
-yes_ "grep -q '^After=.*issabel-firewall.service' $UNIT && grep -q '^After=.*network-online.target' $UNIT" 'After=issabel-firewall.service network-online.target'
+yes_ "grep -q '^After=.*tlania-firewall.service' $UNIT && grep -q '^After=.*network-online.target' $UNIT" 'After=tlania-firewall.service network-online.target'
 yes_ "grep -qx 'ExecStartPre=/usr/sbin/nft -f /usr/share/packetbl/packetbl.nft' $UNIT" 'ExecStartPre loads the chain file'
 yes_ "grep -Fq '%{_datadir}/packetbl/packetbl.nft' $SPEC" 'spec installs the chain file where the unit reads it'
-yes_ "grep -qx 'ExecStopPost=-/usr/sbin/nft delete chain inet issabel packetbl' $UNIT" 'ExecStopPost deletes the chain, errors ignored'
+yes_ "grep -qx 'ExecStopPost=-/usr/sbin/nft delete chain inet tlania packetbl' $UNIT" 'ExecStopPost deletes the chain, errors ignored'
 no_ "grep -Eq 'PIDFile|-p */var/run' $UNIT packetbl.sysconfig" 'no PID file in the unit or sysconfig'
 yes_ "grep -Fq '%config(noreplace) %{_sysconfdir}/sysconfig/packetbl' $SPEC" 'sysconfig is %config(noreplace)'
 
@@ -58,37 +58,37 @@ no_ "grep -Eq '\\(void \\*\\)&?pbl_callback|pthread_create\\([^;]*\\(void \\*\\)
 yes_ "grep -q 'case .F.:' packetbl.c && grep -q -- '-F' README.md" '-F option implemented and documented'
 
 # fail2ban (S3, D3)
-no_ "grep -rqi 'iptables' issabel/ $UNIT $BODY" 'no iptables actions shipped'
-no_ "test -e issabel/iptables-multiport-issabelrbl.conf" 'iptables-multiport-issabelrbl action removed'
+no_ "grep -rqi 'iptables' tlania/ $UNIT $BODY" 'no iptables actions shipped'
+no_ "test -e tlania/iptables-multiport-tlaniarbl.conf" 'iptables-multiport-tlaniarbl action removed'
 no_ "grep -q 'cat >> */etc/fail2ban/jail.local' $SPEC" 'no jail.local edits beyond removing the old block'
 yes_ "grep -Fq \"sed -i '/^#START packetbl/,/^#END packetbl/d' /etc/fail2ban/jail.local\" $SPEC" '%post removes the old #START packetbl..#END packetbl block'
 yes_ "grep -Fq '%{_sysconfdir}/fail2ban/jail.d/packetbl.conf' $SPEC" 'jail.d drop-in installed'
-yes_ "grep -qx '\\[asterisk\\]' issabel/jail-packetbl.conf && grep -Fqx 'action = %(known/action)s' issabel/jail-packetbl.conf && grep -qx '  *issabelrbl' issabel/jail-packetbl.conf" 'drop-in appends issabelrbl to the known asterisk action'
-no_ "grep -Eq '^(banaction|enabled|logpath|maxretry|bantime)' issabel/jail-packetbl.conf" 'drop-in does not replace the security jail settings'
-no_ "grep -q wget issabel/issabelrbl.conf" 'report action without wget'
-yes_ "grep -q '^actionban = /usr/libexec/packetbl-rbl-report <ip> <failures> <url>\$' issabel/issabelrbl.conf" 'report action through the validating helper'
+yes_ "grep -qx '\\[asterisk\\]' tlania/jail-packetbl.conf && grep -Fqx 'action = %(known/action)s' tlania/jail-packetbl.conf && grep -qx '  *tlaniarbl' tlania/jail-packetbl.conf" 'drop-in appends tlaniarbl to the known asterisk action'
+no_ "grep -Eq '^(banaction|enabled|logpath|maxretry|bantime)' tlania/jail-packetbl.conf" 'drop-in does not replace the security jail settings'
+no_ "grep -q wget tlania/tlaniarbl.conf" 'report action without wget'
+yes_ "grep -q '^actionban = /usr/libexec/packetbl-rbl-report <ip> <failures> <url>\$' tlania/tlaniarbl.conf" 'report action through the validating helper'
 
 # RBL apagado por defecto (Tlania T3.7, D12): sin consultas DNSBL ni reportes hasta que el
 # administrador configure su lista
 no_ "grep -Eq '^[[:space:]]*(blacklistbl|whitelistbl)[[:space:]]' etc/packetbl.conf" 'no DNSBL lookups by default (no active blacklistbl/whitelistbl)'
 yes_ "grep -Eq '^[[:space:]]*#[[:space:]]*blacklistbl[[:space:]]' etc/packetbl.conf" 'packetbl.conf documents how to add a blacklistbl'
-yes_ "grep -qx 'url =' issabel/issabelrbl.conf" 'RBL reporting off by default (empty url)'
-no_ "grep -rqi 'issabel\.guru' etc/ config issabel/ packetbl.sysconfig" 'no Issabel RBL in shipped configuration'
-yes_ "grep -Fq '# BEGIN rbl-off' $SPEC && grep -Fq '# END rbl-off' $SPEC" '%post turns the old Issabel RBL off on upgrades'
-no_ "grep -q 'no-check-certificate\\|--insecure\\| -k ' issabel/issabelrbl.conf issabel/packetbl-rbl-report" 'TLS certificates verified'
+yes_ "grep -qx 'url =' tlania/tlaniarbl.conf" 'RBL reporting off by default (empty url)'
+no_ "grep -rqi 'tlania\.guru' etc/ config tlania/ packetbl.sysconfig" 'no Tlania RBL in shipped configuration'
+yes_ "grep -Fq '# BEGIN rbl-off' $SPEC && grep -Fq '# END rbl-off' $SPEC" '%post turns the old Tlania RBL off on upgrades'
+no_ "grep -q 'no-check-certificate\\|--insecure\\| -k ' tlania/tlaniarbl.conf tlania/packetbl-rbl-report" 'TLS certificates verified'
 
-# %post en un sistema actualizado: la línea activa del RBL de Issabel se comenta, la URL de
+# %post en un sistema actualizado: la línea activa del RBL de Tlania se comenta, la URL de
 # reporte se vacía, el resto (otros RBL, otras claves) no cambia; dos veces = sin cambios
 MIG=$(mktemp -d) || exit 1
 sed -n '/# BEGIN rbl-off/,/# END rbl-off/p' "$SPEC" > "$MIG/mig.sh"
-printf '<host>\n    blacklistbl   rbl.issabel%s\n    blacklistbl   zen.spamhaus.org\n    whitelist    10.0.0.0/8\n</host>\n' .guru > "$MIG/packetbl.conf"
-printf '[Definition]\nactionban = x\n[Init]\nurl = https://rbl.issabel%s\n' .guru > "$MIG/issabelrbl.conf"
-cp "$MIG/packetbl.conf" "$MIG/own.conf"; sed -i 's/rbl\.issabel\.guru/rbl.example.net/' "$MIG/own.conf"
-for i in 1 2; do PBL_CONF="$MIG/packetbl.conf" RBL_ACTION="$MIG/issabelrbl.conf" sh "$MIG/mig.sh"; done
+printf '<host>\n    blacklistbl   rbl.tlania%s\n    blacklistbl   zen.spamhaus.org\n    whitelist    10.0.0.0/8\n</host>\n' .guru > "$MIG/packetbl.conf"
+printf '[Definition]\nactionban = x\n[Init]\nurl = https://rbl.tlania%s\n' .guru > "$MIG/tlaniarbl.conf"
+cp "$MIG/packetbl.conf" "$MIG/own.conf"; sed -i 's/rbl\.tlania\.guru/rbl.example.net/' "$MIG/own.conf"
+for i in 1 2; do PBL_CONF="$MIG/packetbl.conf" RBL_ACTION="$MIG/tlaniarbl.conf" sh "$MIG/mig.sh"; done
 PBL_CONF="$MIG/own.conf" RBL_ACTION="$MIG/none.conf" sh "$MIG/mig.sh"
-OFF=$(printf '    #blacklistbl   rbl.issabel%s  # Issabel RBL, off (Tlania)' .guru)
-yes_ "grep -qxF '$OFF' $MIG/packetbl.conf && grep -qx '    blacklistbl   zen.spamhaus.org' $MIG/packetbl.conf && [ \$(grep -c blacklistbl $MIG/packetbl.conf) = 2 ]" 'upgrade: Issabel RBL lookup commented once, other RBL kept'
-yes_ "grep -qx 'url =' $MIG/issabelrbl.conf && grep -qx 'actionban = x' $MIG/issabelrbl.conf" 'upgrade: Issabel RBL report url emptied, rest kept'
+OFF=$(printf '    #blacklistbl   rbl.tlania%s  # Tlania RBL, off (Tlania)' .guru)
+yes_ "grep -qxF '$OFF' $MIG/packetbl.conf && grep -qx '    blacklistbl   zen.spamhaus.org' $MIG/packetbl.conf && [ \$(grep -c blacklistbl $MIG/packetbl.conf) = 2 ]" 'upgrade: Tlania RBL lookup commented once, other RBL kept'
+yes_ "grep -qx 'url =' $MIG/tlaniarbl.conf && grep -qx 'actionban = x' $MIG/tlaniarbl.conf" 'upgrade: Tlania RBL report url emptied, rest kept'
 yes_ "grep -qx '    blacklistbl   rbl.example.net' $MIG/own.conf && [ ! -e $MIG/none.conf ]" 'upgrade: an own RBL is kept, missing files are not created'
 rm -rf "$MIG"
 

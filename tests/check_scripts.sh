@@ -3,7 +3,7 @@
 # packetbl-rbl-report (curl reemplazado por un stub que imprime su argv).
 
 cd "$(dirname "$0")/.." || exit 1
-REPORT=issabel/packetbl-rbl-report
+REPORT=tlania/packetbl-rbl-report
 fail=0
 ok() { echo "ok - $1"; }
 ko() { echo "not ok - $1"; fail=1; }

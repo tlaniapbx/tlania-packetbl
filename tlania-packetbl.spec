@@ -1,12 +1,12 @@
 %define modname packetbl
 
 Summary: Packet Blacklist
-Name: issabel-packetbl
+Name: tlania-packetbl
 Version: 1.0
 Release: 7%{?dist}
 License: GPL-2.0-or-later
 Url: https://github.com/tlaniapbx/tlania-distro
-Source0: issabel-%{modname}-%{version}.tar.gz
+Source0: tlania-%{modname}-%{version}.tar.gz
 
 # EL10: libnetfilter_queue-devel y dotconf-devel vienen de CRB/EPEL
 BuildRequires:  gcc
@@ -19,7 +19,7 @@ BuildRequires:  libnfnetlink-devel
 BuildRequires:  ldns-devel
 
 Requires:       nftables
-Requires:       issabel-security
+Requires:       tlania-security
 Requires:       fail2ban-server >= 1.1
 Requires:       curl
 Requires:       kmod
@@ -28,7 +28,7 @@ Requires:       kmod
 %description
 Packetbl checks the source address of new SIP connections against DNS
 block lists. The kernel hands the packets to it through NFQUEUE from a
-chain of the Issabel nftables table (inet issabel), after the Issabel
+chain of the Tlania nftables table (inet tlania), after the Tlania
 firewall rules; when packetbl is not running the packets are accepted.
 
 %prep
@@ -45,15 +45,15 @@ make check
 %make_install
 install -D -m 0644 packetbl.service %{buildroot}%{_unitdir}/packetbl.service
 install -D -m 0644 packetbl.sysconfig %{buildroot}%{_sysconfdir}/sysconfig/packetbl
-install -D -m 0644 issabel/packetbl.nft %{buildroot}%{_datadir}/packetbl/packetbl.nft
-install -D -m 0755 issabel/packetbl-rbl-report %{buildroot}%{_libexecdir}/packetbl-rbl-report
-install -D -m 0644 issabel/issabelrbl.conf %{buildroot}%{_sysconfdir}/fail2ban/action.d/issabelrbl.conf
-install -D -m 0644 issabel/jail-packetbl.conf %{buildroot}%{_sysconfdir}/fail2ban/jail.d/packetbl.conf
+install -D -m 0644 tlania/packetbl.nft %{buildroot}%{_datadir}/packetbl/packetbl.nft
+install -D -m 0755 tlania/packetbl-rbl-report %{buildroot}%{_libexecdir}/packetbl-rbl-report
+install -D -m 0644 tlania/tlaniarbl.conf %{buildroot}%{_sysconfdir}/fail2ban/action.d/tlaniarbl.conf
+install -D -m 0644 tlania/jail-packetbl.conf %{buildroot}%{_sysconfdir}/fail2ban/jail.d/packetbl.conf
 
 %post
 %systemd_post packetbl.service
 # El paquete el8 agregaba un bloque [asterisk] con acciones iptables a
-# jail.local; el jail ahora pertenece a issabel-security (jail.d/issabel.conf)
+# jail.local; el jail ahora pertenece a tlania-security (jail.d/tlania.conf)
 # y la acción de reporte viene de jail.d/packetbl.conf.
 if [ -f /etc/fail2ban/jail.local ] \
     && grep -q '^#START packetbl' /etc/fail2ban/jail.local \
@@ -61,16 +61,16 @@ if [ -f /etc/fail2ban/jail.local ] \
     sed -i '/^#START packetbl/,/^#END packetbl/d' /etc/fail2ban/jail.local
 fi
 # BEGIN rbl-off
-# Tlania T3.7: el RBL de Issabel queda apagado también en sistemas actualizados
+# Tlania T3.7: el RBL de Tlania queda apagado también en sistemas actualizados
 # (archivos %config modificados que rpm no reemplaza): se comenta su consulta DNSBL
 # y se vacía su URL de reporte; los RBL propios no se tocan.
 PBL_CONF=${PBL_CONF:-/etc/packetbl/packetbl.conf}
-RBL_ACTION=${RBL_ACTION:-/etc/fail2ban/action.d/issabelrbl.conf}
+RBL_ACTION=${RBL_ACTION:-/etc/fail2ban/action.d/tlaniarbl.conf}
 if [ -f "$PBL_CONF" ] ; then
-    sed -i 's|^\([[:space:]]*\)\(blacklistbl[[:space:]][[:space:]]*rbl\.issabel\.guru\)[[:space:]]*$|\1#\2  # Issabel RBL, off (Tlania)|' "$PBL_CONF"
+    sed -i 's|^\([[:space:]]*\)\(blacklistbl[[:space:]][[:space:]]*rbl\.tlania\.guru\)[[:space:]]*$|\1#\2  # Tlania RBL, off (Tlania)|' "$PBL_CONF"
 fi
 if [ -f "$RBL_ACTION" ] ; then
-    sed -i 's|^url[[:space:]]*=[[:space:]]*https://rbl\.issabel\.guru/*[[:space:]]*$|url =|' "$RBL_ACTION"
+    sed -i 's|^url[[:space:]]*=[[:space:]]*https://rbl\.tlania\.guru/*[[:space:]]*$|url =|' "$RBL_ACTION"
 fi
 # END rbl-off
 # La unidad ejecuta packetbl en primer plano (-F): sin archivo PID.
@@ -102,7 +102,7 @@ fi
 %{_libexecdir}/packetbl-rbl-report
 %dir %{_datadir}/packetbl
 %{_datadir}/packetbl/packetbl.nft
-%config(noreplace) %{_sysconfdir}/fail2ban/action.d/issabelrbl.conf
+%config(noreplace) %{_sysconfdir}/fail2ban/action.d/tlaniarbl.conf
 %config(noreplace) %{_sysconfdir}/fail2ban/jail.d/packetbl.conf
 
 %changelog

@@ -9,8 +9,8 @@ la cola de netfilter (NFQUEUE) y rechaza o descarta la conexión si el servidor 
 IP consultada. Las listas negras las mantienen proveedores de seguridad especializados (ver
 https://en.wikipedia.org/wiki/Comparison_of_DNS_blacklists). En Tlania no se consulta ni se
 informa a ningún RBL por defecto: el administrador agrega sus zonas `blacklistbl` en
-`/etc/packetbl/packetbl.conf` y, para informar bloqueos, la `url` de la acción `issabelrbl`
-(`/etc/fail2ban/action.d/issabelrbl.local`). Funciones: un hilo por paquete revisado, consultas directas a un
+`/etc/packetbl/packetbl.conf` y, para informar bloqueos, la `url` de la acción `tlaniarbl`
+(`/etc/fail2ban/action.d/tlaniarbl.local`). Funciones: un hilo por paquete revisado, consultas directas a un
 servidor DNS determinado, aceptación de paquetes cuando la cola está llena (fail-over, desde
 Linux 3.6), tamaño de cola configurable y archivo de configuración elegible con `-f`.
 
@@ -18,15 +18,15 @@ Modernización (rama `modernization`)
 ----
 
 Este fork porta PacketBL a **AlmaLinux 10 con nftables**, junto con los forks `security`
-(dueño de la tabla `inet issabel` y de la jaula `asterisk`) y `portknock`.
+(dueño de la tabla `inet tlania` y de la jaula `asterisk`) y `portknock`.
 
 - **Empaquetado:** sin la biblioteca libpool incluida ni escrituras en `/usr/include`;
   libnetfilter_queue y ldns se detectan con pkg-config. Requisitos de compilación (EL10 con CRB
   y EPEL): gcc, make, pkgconf, dotconf-devel, libnetfilter_queue-devel, libnfnetlink-devel y
   ldns-devel; `configure` se genera desde `configure.in` con `autoconf`. La unidad systemd va
-  en `%{_unitdir}` y el paquete requiere `issabel-security` y `nftables`.
+  en `%{_unitdir}` y el paquete requiere `tlania-security` y `nftables`.
 - **nftables:** `packetbl.service` carga `/usr/share/packetbl/packetbl.nft`, que agrega la
-  cadena base `packetbl` a la tabla `inet issabel`:
+  cadena base `packetbl` a la tabla `inet tlania`:
 
       chain packetbl {
           type filter hook input priority filter + 10; policy accept;
@@ -35,7 +35,7 @@ Este fork porta PacketBL a **AlmaLinux 10 con nftables**, junto con los forks `s
           meta nfproto ipv4 meta l4proto { udp, tcp } th dport { 5060, 5061, 5066, 5067 } ct state new queue num 1 bypass
       }
 
-  La cadena corre después de la cadena de entrada de Issabel, así que las reglas del
+  La cadena corre después de la cadena de entrada de Tlania, así que las reglas del
   cortafuegos, los bloqueos de fail2ban y la lista blanca se aplican antes; un ACCEPT de
   packetbl no deja pasar un paquete que el cortafuegos descarta. Con `bypass`, si packetbl no
   está corriendo los paquetes se aceptan (falla abierto); también se aceptan si la cola está
@@ -47,9 +47,9 @@ Este fork porta PacketBL a **AlmaLinux 10 con nftables**, junto con los forks `s
   depuración. Las opciones extra van en `OPTIONS` de `/etc/sysconfig/packetbl`.
 - **Estadísticas:** `packetbl_getstat` lee `/run/packetbl/packetbl.sock` (solo root; la unidad
   crea `/run/packetbl`).
-- **fail2ban:** `jail.d/packetbl.conf` agrega la acción `issabelrbl` a la jaula `asterisk` de
-  `issabel-security` sin cambiar su bloqueo; `/usr/libexec/packetbl-rbl-report` (curl, solo
-  https, argumentos validados) informa la dirección a la RBL de Issabel. Al instalar se
+- **fail2ban:** `jail.d/packetbl.conf` agrega la acción `tlaniarbl` a la jaula `asterisk` de
+  `tlania-security` sin cambiar su bloqueo; `/usr/libexec/packetbl-rbl-report` (curl, solo
+  https, argumentos validados) informa la dirección a la RBL de Tlania. Al instalar se
   elimina el antiguo bloque `#START packetbl` de `jail.local`.
 - **Correcciones en C:** el límite de hilos se aplica siempre, firma correcta de `pthread`,
   socket de estadísticas en `/run/packetbl` y verificación de IPv4.

@@ -1,7 +1,7 @@
 #!/bin/bash
 # packetbl-rbl-report IP FAILURES [URL]
 #
-# Acción issabelrbl de Fail2Ban: informa una dirección bloqueada a un RBL
+# Acción tlaniarbl de Fail2Ban: informa una dirección bloqueada a un RBL
 # (GET URL/report/?ip=IP&count=FAILURES). Sin URL (el valor por defecto de la
 # acción) no informa nada. Cada argumento se valida y curl se ejecuta sin shell,
 # solo por https.

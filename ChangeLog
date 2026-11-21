@@ -1,6 +1,6 @@
 10/23/19
 - Removed alternate DNS configs
-- First Issabel release for Centos with proper systemd and config files 
+- First Tlania release for Centos with proper systemd and config files 
 
 17/7/17
 - Direct DNS queries to the nameserver

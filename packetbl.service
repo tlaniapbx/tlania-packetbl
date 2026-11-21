@@ -1,7 +1,7 @@
 [Unit]
 Description=PacketBL DNS block list filter for SIP (NFQUEUE)
-Documentation=file:///usr/share/doc/issabel-packetbl/README.md
-After=issabel-firewall.service network-online.target nss-lookup.target
+Documentation=file:///usr/share/doc/tlania-packetbl/README.md
+After=tlania-firewall.service network-online.target nss-lookup.target
 Wants=network-online.target
 
 [Service]
@@ -11,10 +11,10 @@ EnvironmentFile=-/etc/sysconfig/packetbl
 RuntimeDirectory=packetbl
 RuntimeDirectoryMode=0750
 ExecStartPre=-/usr/sbin/modprobe -q nfnetlink_queue
-# Cadena "packetbl" en la tabla inet issabel (queue num 1 bypass): falla en abierto
+# Cadena "packetbl" en la tabla inet tlania (queue num 1 bypass): falla en abierto
 ExecStartPre=/usr/sbin/nft -f /usr/share/packetbl/packetbl.nft
 ExecStart=/usr/bin/packetbl -F $OPTIONS
-ExecStopPost=-/usr/sbin/nft delete chain inet issabel packetbl
+ExecStopPost=-/usr/sbin/nft delete chain inet tlania packetbl
 Restart=on-failure
 RestartSec=5
 

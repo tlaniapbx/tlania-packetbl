@@ -1,31 +1,31 @@
-# Conjunto de reglas de issabel-security fwconfig para un firewall deshabilitado
+# Conjunto de reglas de tlania-security fwconfig para un firewall deshabilitado
 # (fw_generate_flush(), contrato D2): solo permanece la ruta de descarte de fail2ban.
 # check_nft.sh lo carga después de packetbl.nft: vacía whitelist_v4 en lugar de
 # eliminarlo, por lo que no debe fallar mientras la cadena de packetbl usa el conjunto.
-add table inet issabel
-add set inet issabel f2b_v4 { type ipv4_addr; flags timeout; }
-add set inet issabel f2b_v6 { type ipv6_addr; flags timeout; }
-add chain inet issabel input { type filter hook input priority filter; policy accept; }
-add chain inet issabel forward { type filter hook forward priority filter; policy accept; }
-add chain inet issabel output { type filter hook output priority filter; policy accept; }
-add chain inet issabel issabel_input
-add chain inet issabel issabel_forward
-add chain inet issabel issabel_output
-add chain inet issabel geoip
-add set inet issabel whitelist_v4 { type ipv4_addr; flags interval; auto-merge; }
-add set inet issabel whitelist_v6 { type ipv6_addr; flags interval; auto-merge; }
-flush chain inet issabel input
-flush chain inet issabel forward
-flush chain inet issabel output
-flush chain inet issabel issabel_input
-flush chain inet issabel issabel_forward
-flush chain inet issabel issabel_output
-flush chain inet issabel geoip
-delete chain inet issabel issabel_input
-delete chain inet issabel issabel_forward
-delete chain inet issabel issabel_output
-delete chain inet issabel geoip
-flush set inet issabel whitelist_v4
-flush set inet issabel whitelist_v6
-add rule inet issabel input ip saddr @f2b_v4 drop
-add rule inet issabel input ip6 saddr @f2b_v6 drop
+add table inet tlania
+add set inet tlania f2b_v4 { type ipv4_addr; flags timeout; }
+add set inet tlania f2b_v6 { type ipv6_addr; flags timeout; }
+add chain inet tlania input { type filter hook input priority filter; policy accept; }
+add chain inet tlania forward { type filter hook forward priority filter; policy accept; }
+add chain inet tlania output { type filter hook output priority filter; policy accept; }
+add chain inet tlania tlania_input
+add chain inet tlania tlania_forward
+add chain inet tlania tlania_output
+add chain inet tlania geoip
+add set inet tlania whitelist_v4 { type ipv4_addr; flags interval; auto-merge; }
+add set inet tlania whitelist_v6 { type ipv6_addr; flags interval; auto-merge; }
+flush chain inet tlania input
+flush chain inet tlania forward
+flush chain inet tlania output
+flush chain inet tlania tlania_input
+flush chain inet tlania tlania_forward
+flush chain inet tlania tlania_output
+flush chain inet tlania geoip
+delete chain inet tlania tlania_input
+delete chain inet tlania tlania_forward
+delete chain inet tlania tlania_output
+delete chain inet tlania geoip
+flush set inet tlania whitelist_v4
+flush set inet tlania whitelist_v6
+add rule inet tlania input ip saddr @f2b_v4 drop
+add rule inet tlania input ip6 saddr @f2b_v6 drop
