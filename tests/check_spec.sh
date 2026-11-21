@@ -92,5 +92,10 @@ yes_ "grep -qx 'url =' $MIG/tlaniarbl.conf && grep -qx 'actionban = x' $MIG/tlan
 yes_ "grep -qx '    blacklistbl   rbl.example.net' $MIG/own.conf && [ ! -e $MIG/none.conf ]" 'upgrade: an own RBL is kept, missing files are not created'
 rm -rf "$MIG"
 
+# D5 (Tlania rename): el paquete reemplaza a issabel-packetbl en la actualización
+yes_ "grep -Eqx 'Obsoletes:[[:space:]]*issabel-packetbl < %\{version\}-%\{release\}' $SPEC" 'Obsoletes issabel-packetbl < %{version}-%{release}'
+yes_ "grep -Eqx 'Provides:[[:space:]]*issabel-packetbl = %\{version\}-%\{release\}' $SPEC" 'Provides issabel-packetbl = %{version}-%{release}'
+yes_ "grep -Eqx 'Release:[[:space:]]*8%\{\?dist\}' $SPEC" 'Release 8'
+yes_ "grep -Eq '^\* Sat Nov 21 2026 .* - 1\.0-8$' $SPEC && grep -Fqx -- '- Renamed from issabel-packetbl; part of Tlania 1.0.' $SPEC" 'rename changelog entry 1.0-8'
 
 exit $fail

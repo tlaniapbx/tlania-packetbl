@@ -3,7 +3,7 @@
 Summary: Packet Blacklist
 Name: tlania-packetbl
 Version: 1.0
-Release: 7%{?dist}
+Release: 8%{?dist}
 License: GPL-2.0-or-later
 Url: https://github.com/tlaniapbx/tlania-distro
 Source0: tlania-%{modname}-%{version}.tar.gz
@@ -23,6 +23,9 @@ Requires:       tlania-security
 Requires:       fail2ban-server >= 1.1
 Requires:       curl
 Requires:       kmod
+# D5: reemplaza al paquete issabel-packetbl en la actualización
+Obsoletes:      issabel-packetbl < %{version}-%{release}
+Provides:       issabel-packetbl = %{version}-%{release}
 %{?systemd_requires}
 
 %description
@@ -106,6 +109,9 @@ fi
 %config(noreplace) %{_sysconfdir}/fail2ban/jail.d/packetbl.conf
 
 %changelog
+* Sat Nov 21 2026 Evert Daniel Romero Garrido <taniapbx@gmail.com> - 1.0-8
+- Renamed from issabel-packetbl; part of Tlania 1.0.
+
 * Sat Nov 21 2026 Evert Daniel Romero Garrido <taniapbx@gmail.com> - 1.0-7
 - RBL off by default: packetbl.conf ships no blacklistbl zone (no DNSBL
   lookups) and the issabelrbl report action has an empty url (nothing is
