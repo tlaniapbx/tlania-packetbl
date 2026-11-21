@@ -3,7 +3,7 @@
 Summary: Packet Blacklist
 Name: issabel-packetbl
 Version: 1.0
-Release: 7%{?dist}
+Release: 7.1%{?dist}
 License: GPL-2.0-or-later
 Url: https://github.com/tlaniapbx/tlania-distro
 Source0: issabel-%{modname}-%{version}.tar.gz
@@ -82,6 +82,9 @@ if systemctl -q is-active fail2ban.service 2>/dev/null ; then
 fi
 
 %preun
+# Tlania bridge (T7.2): skip the uninstall actions while tlania-migrate-from-issabel --prepare
+# marks the move to the tlania-* package that obsoletes this one (it keeps this state)
+[ -e /var/lib/tlania/migrating ] && exit 0
 %systemd_preun packetbl.service
 
 %postun
@@ -106,6 +109,12 @@ fi
 %config(noreplace) %{_sysconfdir}/fail2ban/jail.d/packetbl.conf
 
 %changelog
+* Sat Nov 21 2026 Evert Daniel Romero Garrido <taniapbx@gmail.com> - 1.0-7.1
+- Bridge release before the move to Tlania 0.1.0 alpha: while
+  /var/lib/tlania/migrating exists (tlania-migrate-from-issabel --prepare)
+  %%preun keeps packetbl.service enabled
+  when the tlania-* package obsoletes this one. A plain erase still cleans up.
+
 * Sat Nov 21 2026 Evert Daniel Romero Garrido <taniapbx@gmail.com> - 1.0-7
 - RBL off by default: packetbl.conf ships no blacklistbl zone (no DNSBL
   lookups) and the issabelrbl report action has an empty url (nothing is
