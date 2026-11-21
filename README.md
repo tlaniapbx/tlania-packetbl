@@ -49,7 +49,7 @@ Este fork porta PacketBL a **AlmaLinux 10 con nftables**, junto con los forks `s
   crea `/run/packetbl`).
 - **fail2ban:** `jail.d/packetbl.conf` agrega la acción `tlaniarbl` a la jaula `asterisk` de
   `tlania-security` sin cambiar su bloqueo; `/usr/libexec/packetbl-rbl-report` (curl, solo
-  https, argumentos validados) informa la dirección a la RBL de Tlania. Al instalar se
+  https, argumentos validados) informa la dirección a la RBL que configure el administrador (apagado por omisión). Al instalar se
   elimina el antiguo bloque `#START packetbl` de `jail.local`.
 - **Correcciones en C:** el límite de hilos se aplica siempre, firma correcta de `pthread`,
   socket de estadísticas en `/run/packetbl` y verificación de IPv4.
