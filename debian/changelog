@@ -1,0 +1,16 @@
+tlania-packetbl (1.0.9) trixie; urgency=medium
+
+  * First Debian package (Phase 15, T15.4e). Version 1.0.9 continues the
+    RPM numbering (last RPM: 1.0-8, decision D24).
+  * Built by dh_auto_configure/dh_auto_build through the existing autotools
+    files (--with-cache --with-stats) with the dpkg-buildflags hardening
+    flags and no CPU-specific code; "make check" (the old %check) runs in
+    dh_auto_test without the packaging checks, which read the built .deb.
+  * Options file /etc/default/packetbl (was /etc/sysconfig/packetbl).
+  * The %post sed edits are dropped: the shipped packetbl.conf and
+    tlaniarbl.conf already have the Issabel RBL off and the options file
+    has no PID option; the jail.local clean-up only repaired pre-Tlania
+    installs (R6).
+  * fail2ban is reloaded through deb-systemd-invoke on install and remove.
+
+ -- Evert Daniel Romero Garrido <taniapbx@gmail.com>  Sun, 22 Nov 2026 12:00:00 +0000

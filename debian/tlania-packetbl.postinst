@@ -1,0 +1,24 @@
+#!/bin/sh
+# postinst of tlania-packetbl (R4, R6, R8). The unit is enabled, started and restarted by
+# dh_installsystemd. fail2ban (another package) reloads to pick up jail.d/packetbl.conf
+# and action.d/tlaniarbl.conf; deb-systemd-invoke respects policy-rc.d and does nothing
+# when fail2ban is not running. No file of another package is edited.
+set -e
+
+case "$1" in
+    configure)
+        deb-systemd-invoke try-reload-or-restart fail2ban.service >/dev/null 2>&1 || true
+        ;;
+
+    abort-upgrade|abort-remove|abort-deconfigure|triggered)
+        ;;
+
+    *)
+        echo "postinst called with unknown argument '$1'" >&2
+        exit 1
+        ;;
+esac
+
+#DEBHELPER#
+
+exit 0

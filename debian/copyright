@@ -1,0 +1,44 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: tlania-packetbl
+Upstream-Contact: Evert Daniel Romero Garrido <taniapbx@gmail.com>
+Source: https://github.com/tlaniapbx/tlania-packetbl
+Comment: Generated from LICENSE, NOTICE and THIRD_PARTY.md of the repository (R10).
+ License of the component (RPM License field kept): GPL-2.0-or-later. COPYING holds
+ the GPL version 2 text of PacketBL; LICENSE is the GPL version 3 text kept from
+ Issabel. Nothing was relicensed: every file keeps its original license and
+ copyright header.
+ Tlania is distributed with packages of Debian 13. Tlania is not Debian and is not
+ endorsed by the Debian project.
+
+Files: *
+Copyright: 2026 Evert Daniel Romero Garrido
+           Issabel Foundation and contributors
+           PaloSanto Solutions S.A.
+           Russell Miller and the PacketBL contributors (see AUTHORS)
+License: GPL-2.0-or-later
+ On Debian systems, the complete text of the GNU General Public License
+ version 2 can be found in /usr/share/common-licenses/GPL-2.
+
+Files: configure aclocal.m4 config.guess config.sub
+Copyright: Free Software Foundation, Inc.
+License: GPL-2.0-or-later with Autoconf-exception
+ These files are free software under the GNU General Public License version 2
+ or later, with the special exception of the Autoconf/Automake support files
+ stated in their headers (output of these tools may be distributed under the
+ terms of the package they are part of).
+ .
+ On Debian systems, the complete text of the GNU General Public License
+ version 2 can be found in /usr/share/common-licenses/GPL-2.
+
+Files: install-sh
+Copyright: 1991 Massachusetts Institute of Technology
+License: HPND
+ Permission to use, copy, modify, distribute, and sell this software and its
+ documentation for any purpose is hereby granted without fee, provided that
+ the above copyright notice appear in all copies and that both that
+ copyright notice and this permission notice appear in supporting
+ documentation, and that the name of M.I.T. not be used in advertising or
+ publicity pertaining to distribution of the software without specific,
+ written prior permission.  M.I.T. makes no representations about the
+ suitability of this software for any purpose.  It is provided "as is"
+ without express or implied warranty.

@@ -9,7 +9,7 @@ ok() { echo "ok - $1"; }
 ko() { echo "not ok - $1"; fail=1; }
 
 bash -n "$REPORT" && ok 'bash -n packetbl-rbl-report' || ko 'bash -n packetbl-rbl-report'
-for s in tests/check_nft.sh tests/check_spec.sh tests/check_scripts.sh; do
+for s in tests/check_nft.sh tests/check_scripts.sh; do
     sh -n "$s" && ok "sh -n $s" || ko "sh -n $s"
 done
 
