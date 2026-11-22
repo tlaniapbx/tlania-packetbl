@@ -21,7 +21,7 @@ License: GPL-2.0-or-later
 
 Files: configure aclocal.m4 config.guess config.sub
 Copyright: Free Software Foundation, Inc.
-License: GPL-2.0-or-later with Autoconf-exception
+License: GPL-2.0-or-later with Autoconf exception
  These files are free software under the GNU General Public License version 2
  or later, with the special exception of the Autoconf/Automake support files
  stated in their headers (output of these tools may be distributed under the

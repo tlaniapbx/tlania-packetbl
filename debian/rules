@@ -36,3 +36,7 @@ execute_after_dh_install:
 	install -D -m 0644 tlania/jail-packetbl.conf $(PKG)/etc/fail2ban/jail.d/packetbl.conf
 	# the chain file is read with "nft -f" by the unit: no interpreter line, not executable
 	sed -i '1{/^#!/d}' $(PKG)/usr/share/packetbl/packetbl.nft
+
+# configure and install-sh are shipped: do not regenerate them (dh_autoreconf would remove the
+# committed files on clean)
+override_dh_autoreconf:
