@@ -44,7 +44,7 @@ Este fork porta PacketBL a **AlmaLinux 10 con nftables**, junto con los forks `s
   `/etc/packetbl/packetbl.conf`. Solo IPv4: el tráfico IPv6 no se encola.
 - **Línea de comandos:** `packetbl [-f config] [-p pidfile] [-q] [-F] [-d nivel] [-V] [-h]`.
   `-F` lo mantiene en primer plano (la unidad usa `Type=simple`); `-d` también y muestra
-  depuración. Las opciones extra van en `OPTIONS` de `/etc/sysconfig/packetbl`.
+  depuración. Las opciones extra van en `OPTIONS` de `/etc/default/packetbl`.
 - **Estadísticas:** `packetbl_getstat` lee `/run/packetbl/packetbl.sock` (solo root; la unidad
   crea `/run/packetbl`).
 - **fail2ban:** `jail.d/packetbl.conf` agrega la acción `tlaniarbl` a la jaula `asterisk` de
