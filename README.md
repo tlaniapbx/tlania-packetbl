@@ -50,7 +50,7 @@ Este fork porta PacketBL a **AlmaLinux 10 con nftables**, junto con los forks `s
 - **fail2ban:** `jail.d/packetbl.conf` agrega la acción `tlaniarbl` a la jaula `asterisk` de
   `tlania-security` sin cambiar su bloqueo; `/usr/libexec/packetbl-rbl-report` (curl, solo
   https, argumentos validados) informa la dirección a la RBL que configure el administrador (apagado por omisión). El paquete
-  Debian ya no toca `jail.local` (el bloque `#START packetbl` solo existía en instalaciones de Issabel).
+  Debian ya no toca `jail.local` (el bloque `#START packetbl` solo existía en instalaciones anteriores basadas en RPM).
 - **Correcciones en C:** el límite de hilos se aplica siempre, firma correcta de `pthread`,
   socket de estadísticas en `/run/packetbl` y verificación de IPv4.
 
@@ -73,8 +73,8 @@ En Debian 13 el componente se publica como el paquete `tlania-packetbl` (`amd64`
   `%check`).
 - **Archivos de configuración** (conffiles): `/etc/packetbl/packetbl.conf`,
   `/etc/default/packetbl` (antes `/etc/sysconfig/packetbl`), `/etc/fail2ban/action.d/tlaniarbl.conf`
-  y `/etc/fail2ban/jail.d/packetbl.conf`. Los valores por defecto ya traen apagado el RBL de
-  Issabel y sin archivo PID, así que el paquete no edita ningún archivo al instalar.
+  y `/etc/fail2ban/jail.d/packetbl.conf`. Los valores por defecto ya traen apagado el RBL antiguo
+  y sin archivo PID, así que el paquete no edita ningún archivo al instalar.
 - **Servicios:** `dh_installsystemd` habilita, inicia y reinicia `packetbl.service`; fail2ban se
   recarga con `deb-systemd-invoke` al instalar y al quitar.
 

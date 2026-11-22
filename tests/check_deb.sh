@@ -49,7 +49,7 @@ check "-F option implemented and documented" 'grep -q "case .F.:" packetbl.c && 
 check "no iptables actions shipped" '! grep -rqi iptables tlania/ $UNIT debian/'
 check "drop-in appends tlaniarbl to the known asterisk action" 'grep -qx "\[asterisk\]" tlania/jail-packetbl.conf && grep -Fqx "action = %(known/action)s" tlania/jail-packetbl.conf && grep -qx "  *tlaniarbl" tlania/jail-packetbl.conf'
 check "drop-in does not replace the security jail settings" '! grep -Eq "^(banaction|enabled|logpath|maxretry|bantime)" tlania/jail-packetbl.conf'
-check "report action through the validating helper" 'grep -q "^actionban = /usr/libexec/packetbl-rbl-report <ip> <failures> <url>\$" tlania/tlaniarbl.conf'
+check "report action through the validating helper, inert once the helper is removed" 'grep -q "^actionban = if \[ -x /usr/libexec/packetbl-rbl-report \]; then /usr/libexec/packetbl-rbl-report <ip> <failures> <url>; fi\$" tlania/tlaniarbl.conf'
 check "no DNSBL lookups by default" '! grep -Eq "^[[:space:]]*(blacklistbl|whitelistbl)[[:space:]]" etc/packetbl.conf'
 check "packetbl.conf documents how to add a blacklistbl" 'grep -Eq "^[[:space:]]*#[[:space:]]*blacklistbl[[:space:]]" etc/packetbl.conf'
 check "RBL reporting off by default (empty url)" 'grep -qx "url =" tlania/tlaniarbl.conf'
