@@ -1,1 +1,2 @@
 tlania-packetbl  # Depends: tlania-security, whose dependencies (tlaniapbx, tlania-pbx, tlania-system, tlania-reports) the workflow does not clone (parent gap); installed at the T15.5 seam
+tlania-packetbl-dbgsym  # its debug symbols Depend on tlania-packetbl (= version), not installed above
