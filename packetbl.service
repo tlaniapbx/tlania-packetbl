@@ -6,7 +6,7 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-EnvironmentFile=-/etc/sysconfig/packetbl
+EnvironmentFile=-/etc/default/packetbl
 # Socket de estadísticas /run/packetbl/packetbl.sock (packetbl_getstat)
 RuntimeDirectory=packetbl
 RuntimeDirectoryMode=0750

@@ -48,6 +48,10 @@ yes_ "grep -qx 'ExecStartPre=/usr/sbin/nft -f /usr/share/packetbl/packetbl.nft' 
 yes_ "grep -Fq '%{_datadir}/packetbl/packetbl.nft' $SPEC" 'spec installs the chain file where the unit reads it'
 yes_ "grep -qx 'ExecStopPost=-/usr/sbin/nft delete chain inet tlania packetbl' $UNIT" 'ExecStopPost deletes the chain, errors ignored'
 no_ "grep -Eq 'PIDFile|-p */var/run' $UNIT packetbl.sysconfig" 'no PID file in the unit or sysconfig'
+# Debian (Phase 14, T14.5): options file in /etc/default, optional ("-"), no EL path in the unit
+yes_ "grep -qx 'EnvironmentFile=-/etc/default/packetbl' $UNIT" 'EnvironmentFile=-/etc/default/packetbl'
+no_ "grep -q '/etc/sysconfig' $UNIT" 'no /etc/sysconfig path in the unit'
+yes_ "grep -q '^ExecStart=/usr/bin/packetbl -F \$OPTIONS\$' $UNIT && grep -q '^OPTIONS=' packetbl.sysconfig" 'ExecStart takes OPTIONS from the options file'
 yes_ "grep -Fq '%config(noreplace) %{_sysconfdir}/sysconfig/packetbl' $SPEC" 'sysconfig is %config(noreplace)'
 
 # Socket de estadísticas y correcciones de C (S4)
