@@ -80,6 +80,9 @@ Licencia
 GPLv2 o posterior (ver el archivo `LICENSE` y `NOTICE`). Los componentes de terceros incluidos
 conservan su propia licencia; la lista está en `THIRD_PARTY.md`.
 
+Tlania se distribuye con paquetes de Debian 13; Tlania no es Debian ni está respaldada por el
+proyecto Debian.
+
 Aviso sobre terceros
 ----
 
