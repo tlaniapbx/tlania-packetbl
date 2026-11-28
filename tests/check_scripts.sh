@@ -1,4 +1,8 @@
 #!/bin/sh
+# Copyright (C) 2026 Evert Daniel Romero Garrido <tlaniapbx@gmail.com>
+#
+# SPDX-FileCopyrightText: 2026 Evert Daniel Romero Garrido <tlaniapbx@gmail.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Sintaxis de shell de los scripts distribuidos y validación de argumentos de
 # packetbl-rbl-report (curl reemplazado por un stub que imprime su argv).
 

@@ -1,4 +1,8 @@
 #!/bin/sh
+# Copyright (C) 2026 Evert Daniel Romero Garrido <tlaniapbx@gmail.com>
+#
+# SPDX-FileCopyrightText: 2026 Evert Daniel Romero Garrido <tlaniapbx@gmail.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Verificaciones de tlania/packetbl.nft: texto estático y, cuando nft y unshare están
 # disponibles, una carga real en un namespace de red privado (unshare -rn), junto a
 # una tabla mínima del firewall de Tlania, dos veces (idempotente), el conjunto de reglas que fwconfig

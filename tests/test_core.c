@@ -1,4 +1,10 @@
 /*
+ * Copyright (C) 2026 Evert Daniel Romero Garrido <tlaniapbx@gmail.com>
+ *
+ * SPDX-FileCopyrightText: 2026 Evert Daniel Romero Garrido <tlaniapbx@gmail.com>
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+/*
  * Pruebas unitarias de pbl_core.c: análisis de paquetes, la protección IPv4, listas CIDR,
  * veredictos estáticos, las cadenas de dirección de los registros y las consultas DNS, y la
  * contabilidad de Threadmax, y que un cliente de estadísticas que cierra su socket

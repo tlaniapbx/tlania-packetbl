@@ -1,3 +1,7 @@
+# Copyright (C) 2026 Evert Daniel Romero Garrido <tlaniapbx@gmail.com>
+#
+# SPDX-FileCopyrightText: 2026 Evert Daniel Romero Garrido <tlaniapbx@gmail.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Conjunto de reglas de tlania-security fwconfig para un firewall deshabilitado
 # (fw_generate_flush(), contrato D2): solo permanece la ruta de descarte de fail2ban.
 # check_nft.sh lo carga después de packetbl.nft: vacía whitelist_v4 en lugar de

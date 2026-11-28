@@ -1,4 +1,19 @@
 /*
+ * Tlania PBX
+ * Open Source IP Telephony and Unified Communications
+ * https://github.com/tlaniapbx
+ * Based on Issabel 5
+ *
+ * Modifications Copyright (C) 2026 Evert Daniel Romero Garrido <tlaniapbx@gmail.com>
+ * Modified for Tlania: first modification 2026-11-16, last modification 2026-11-19.
+ *
+ * SPDX-FileCopyrightText: Copyright 2004 Russell Miller
+ * SPDX-FileCopyrightText: Copyright 2017 Alvaro Cano <alvaro.cano@zevenet.com>
+ * SPDX-FileCopyrightText: Copyright 2019 Nicolas Gudino <nicolas@issabel.com>
+ * SPDX-FileCopyrightText: 2026 Evert Daniel Romero Garrido <tlaniapbx@gmail.com>
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+/*
  * pbl_core.c - análisis de paquetes y decisiones de listas de packetbl.
  *
  * Copyright 2004 Russell Miller

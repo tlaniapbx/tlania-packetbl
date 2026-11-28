@@ -1,4 +1,8 @@
 #!/bin/bash
+# Copyright (C) 2026 Evert Daniel Romero Garrido <tlaniapbx@gmail.com>
+#
+# SPDX-FileCopyrightText: 2026 Evert Daniel Romero Garrido <tlaniapbx@gmail.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
 # shellcheck disable=SC2016,SC2034  # check() evaluates its condition text later, in eval (variables are read there)
 # Packaging checks of tlania-packetbl (port of check_spec.sh, T15.4e): the built .deb read
 # with dpkg-deb (control fields, contents, conffiles, maintainer scripts, hardening; no spec
