@@ -1,7 +1,7 @@
 Source: tlania-packetbl
 Section: admin
 Priority: optional
-Maintainer: Evert Daniel Romero Garrido <taniapbx@gmail.com>
+Maintainer: Evert Daniel Romero Garrido <tlaniapbx@gmail.com>
 Build-Depends: debhelper-compat (= 13),
                libdotconf-dev,
                libldns-dev,

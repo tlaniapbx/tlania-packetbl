@@ -3,7 +3,7 @@ tlania-packetbl (1.0.10) trixie; urgency=medium
   * Maintainer is the official project identity (FX-51); Homepage, Vcs and
     Source fields point at github.com/tlaniapbx.
 
- -- Evert Daniel Romero Garrido <taniapbx@gmail.com>  Mon, 23 Nov 2026 04:13:19 +0000
+ -- Evert Daniel Romero Garrido <tlaniapbx@gmail.com>  Mon, 23 Nov 2026 04:13:19 +0000
 
 tlania-packetbl (1.0.9) trixie; urgency=medium
 
@@ -20,4 +20,4 @@ tlania-packetbl (1.0.9) trixie; urgency=medium
     installs (R6).
   * fail2ban is reloaded through deb-systemd-invoke on install and remove.
 
- -- Evert Daniel Romero Garrido <taniapbx@gmail.com>  Sun, 22 Nov 2026 12:00:00 +0000
+ -- Evert Daniel Romero Garrido <tlaniapbx@gmail.com>  Sun, 22 Nov 2026 12:00:00 +0000
