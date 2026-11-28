@@ -54,3 +54,10 @@ License: HPND
  written prior permission.  M.I.T. makes no representations about the
  suitability of this software for any purpose.  It is provided "as is"
  without express or implied warranty.
+
+Files: packetbl.c pbl_core.c
+Copyright: 2004 Russell Miller
+           2017 Alvaro Cano <alvaro.cano@zevenet.com>
+           2019 Nicolas Gudino <nicolas@issabel.com>
+           2026 Evert Daniel Romero Garrido (modifications)
+License: GPL-2.0-or-later
