@@ -77,7 +77,7 @@ telefonía, las voces de Tania y la distribución completa con su instalador y s
 Licencia
 ----
 
-GPLv2 o posterior (ver el archivo `LICENSE` y `NOTICE`). Los componentes de terceros incluidos
+GPLv2 o posterior, según las cabeceras de `packetbl.c` y `pbl_core.c` (ver `COPYING`, `LICENSE` —texto GPLv3 heredado de Issabel Foundation—, `NOTICE` y `COPYRIGHT.md`). Los componentes de terceros incluidos
 conservan su propia licencia; la lista está en `THIRD_PARTY.md`.
 
 Tlania se distribuye con paquetes de Debian 13; Tlania no es Debian ni está respaldada por el

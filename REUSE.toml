@@ -1,0 +1,89 @@
+version = 1
+
+# REUSE.toml: covers only files that carry no SPDX tag. precedence = "closest": a tag inside
+# a file always wins; this file never overrides a file header. Evidence: COPYRIGHT.md, THIRD_PARTY.md,
+# docs/legal/PROVENANCE.md. LicenseRef-Tlania-Unresolved = license not determined; no license is granted
+# or implied. No license is assigned to a file only because of a repository-level label (NOTICE, README,
+# debian/copyright) or by path: S19 header-text rule (no header -> not assigned).
+
+# own header: GPL v2 or later plus 'special exception' (config.guess, config.sub); THIRD_PARTY.md, third-party-inventory.csv
+[[annotations]]
+path = [
+  "config.guess",
+  "config.sub",
+]
+precedence = "closest"
+SPDX-FileCopyrightText = "Free Software Foundation, Inc."
+SPDX-License-Identifier = "GPL-2.0-or-later WITH Autoconf-exception-generic"
+
+# own header: 'unlimited permission to copy, distribute and modify it'; THIRD_PARTY.md
+[[annotations]]
+path = [
+  "configure",
+]
+precedence = "closest"
+SPDX-FileCopyrightText = "1992-1996, 1998-2017, 2020-2026 Free Software Foundation, Inc."
+SPDX-License-Identifier = "FSFUL"
+
+# own M.I.T. permission notice in header; closest SPDX id, pending legal review (THIRD_PARTY.md)
+[[annotations]]
+path = [
+  "install-sh",
+]
+precedence = "closest"
+SPDX-FileCopyrightText = "1991 Massachusetts Institute of Technology"
+SPDX-License-Identifier = "HPND-sell-variant"
+
+# media: logo and art have no documented license or author (media incident MED-01)
+[[annotations]]
+path = [
+  "docs/images/cenefa-greca-escalonada-01.webp",
+  "docs/images/tlania-logo.webp",
+]
+precedence = "closest"
+SPDX-FileCopyrightText = "NOASSERTION"
+SPDX-License-Identifier = "LicenseRef-Tlania-Unresolved"
+
+# files without header or tag: license not determined; holder not asserted per file (see COPYRIGHT.md, incident register unresolved-licenses.csv)
+[[annotations]]
+path = [
+  ".github/ci/deb13.sh",
+  ".github/ci/deps",
+  ".github/ci/noinstall",
+  ".github/workflows/deb13.yml",
+  ".gitleaks.toml",
+  "AUTHORS",
+  "CONTRIBUTING.md",
+  "ChangeLog",
+  "Makefile.in",
+  "NOTICE",
+  "README.md",
+  "SECURITY.md",
+  "THIRD_PARTY.md",
+  "aclocal.m4",
+  "config",
+  "config.h.in",
+  "configure.in",
+  "debian/changelog",
+  "debian/control",
+  "debian/copyright",
+  "debian/rules",
+  "debian/source/format",
+  "debian/tlania-packetbl.docs",
+  "debian/tlania-packetbl.install",
+  "debian/tlania-packetbl.lintian-overrides",
+  "debian/tlania-packetbl.postinst",
+  "debian/tlania-packetbl.postrm",
+  "directresolv.h",
+  "etc/packetbl.conf",
+  "examples/packetbl.conf",
+  "packetbl.h",
+  "packetbl.service",
+  "packetbl.sysconfig",
+  "packetbl_getstat.c",
+  "tests/no_issabel/keep.txt",
+  "tlania/tlaniarbl.conf",
+]
+precedence = "closest"
+SPDX-FileCopyrightText = "NOASSERTION"
+SPDX-License-Identifier = "LicenseRef-Tlania-Unresolved"
