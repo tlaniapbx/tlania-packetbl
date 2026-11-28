@@ -40,6 +40,8 @@ allowed_path() {
         additionals/usr/bin/tlania-export|additionals/usr/share/tlania/migration/*) return 0 ;;
         tests/tlania_export_test.sh|tests/migration_statements_test.sh|tests/backup_issabel5_restore_test.php) return 0 ;;
         tests/fixtures/export/*|tests/fixtures/issabel5/*) return 0 ;;
+        # DEP-5 holder lines keep the original authors' contact addresses (provenance, not endpoints)
+        debian/copyright) return 0 ;;
         *.min.js|*/node_modules/*|node_modules/*|package-lock.json|*/package-lock.json) return 0 ;;
         */libs/smarty/*|*tcpdf*|*/pear/*|*jquery*|*oauth-php*|*geoip-api-c*|*/pbxapi/lib/*) return 0 ;;
     esac
