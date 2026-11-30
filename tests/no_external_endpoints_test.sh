@@ -11,7 +11,7 @@
 # Allowed on purpose (S9): license/copyright header comment blocks (the first comment
 # block of a file), the %changelog of a spec, the credits sentence ("basada en Issabel",
 # "based on Issabel") and the translators' "Language-Team:" credit of .po files,
-# LICENSE/COPYING/NOTICE/AUTHORS/THIRD_PARTY.md, the legacy build/ trees and vendored
+# LICENSE/COPYING/NOTICE/AUTHORS/THIRD_PARTY.md, debian/copyright (upstream author attribution), the legacy build/ trees and vendored
 # third-party code (including npm lock files, which list upstream funding links).
 #
 # Usage: bash tests/no_external_endpoints_test.sh [repo-root]
@@ -33,6 +33,8 @@ list_files() {
 allowed_path() {
     case "$1" in
         "$self"|build/*|ci-out/*) return 0 ;;
+        # upstream author attribution (name and e-mail) required by the license and by DEP-5
+        debian/copyright) return 0 ;;
         # data of the no-issabel source gate: it lists the kept upstream hosts on purpose
         tests/no_issabel_test.sh|tests/no_issabel/*) return 0 ;;
         # migration readers: they match the old upstream URLs of the source system in order to
