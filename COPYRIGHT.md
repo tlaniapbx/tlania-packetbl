@@ -4,32 +4,47 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # Copyright - tlania-packetbl
 
-Not legal advice and not a legal certification of compliance. Facts below come from file headers,
-`NOTICE`, `THIRD_PARTY.md` and git history; unknown values are `NOASSERTION`.
+Este documento no constituye asesoría legal ni una certificación de cumplimiento legal. Los datos
+provienen de las cabeceras de los archivos, de `NOTICE`, de `THIRD_PARTY.md` y del historial de git;
+los valores desconocidos se escriben `NOASSERTION`.
 
-Tlania PBX is an independent open source project based on Issabel 5. Original copyright notices
-are kept verbatim in every file (see `docs/legal/PROVENANCE.md` for the origin of this repository).
-The Tlania credit holder is Evert Daniel Romero Garrido <tlaniapbx@gmail.com>; it is recorded only for
-verified own modifications or original files, never for upstream code.
+Tlania PBX es un proyecto independiente de código abierto basado en Issabel 5. Los avisos de
+copyright originales se conservan sin cambios en cada archivo (el origen de este repositorio está
+descrito en `docs/legal/PROVENANCE.md`). El titular del crédito de Tlania es Evert Daniel Romero
+Garrido <tlaniapbx@gmail.com>; se registra solo para modificaciones propias verificadas o para
+archivos originales, nunca para código de origen externo (*upstream*).
 
-## Holders per component
+## Titulares por componente
 
-| Component | Holders | Original or modified | License |
+| Componente | Titulares | Original o modificado | Licencia |
 |---|---|---|---|
-| packetbl.c, pbl_core.c | 2004 Russell Miller; 2017 Alvaro Cano; 2019 Nicolas Gudino (header :10-12) | Modified by Tlania (modifications 2026 Evert Daniel Romero Garrido) | GPL-2.0-or-later (header) |
-| pbl_core.h, tlania/, tests/ (files tagged with SPDX) | 2026 Evert Daniel Romero Garrido | Original Tlania | GPL-2.0-or-later / GPL-3.0-or-later (SPDX tags) |
-| config.guess, config.sub | Free Software Foundation, Inc. (1992-2001 per header) | Third-party (Autoconf); modified per git: 1 commit | GPL-2.0-or-later with the Autoconf exception (header) |
-| configure | Free Software Foundation, Inc. | Generated | FSFUL (header) |
-| install-sh | 1991 Massachusetts Institute of Technology | Third-party | M.I.T. permission notice (header); SPDX match HPND-sell-variant is approximate |
-| aclocal.m4 and remaining files (packetbl.h, directresolv.h, packetbl_getstat.c, AUTHORS, ...) | NOASSERTION (aclocal.m4 holds the ACX_PTHREAD macro and states no holder) | Inherited | No header: license not determined |
+| packetbl.c, pbl_core.c | 2004 Russell Miller; 2017 Alvaro Cano; 2019 Nicolas Gudino (cabecera :10-12) | Modificados por Tlania (modificaciones 2026 Evert Daniel Romero Garrido) | GPL-2.0-or-later (cabecera) |
+| pbl_core.h, tlania/, tests/ (archivos con etiqueta SPDX) | 2026 Evert Daniel Romero Garrido | Original de Tlania | GPL-2.0-or-later / GPL-3.0-or-later (etiquetas SPDX) |
+| config.guess, config.sub | Free Software Foundation, Inc. (1992-2001 según la cabecera) | De terceros (Autoconf); modificados según git: 1 commit | GPL-2.0-or-later con la excepción de Autoconf (cabecera) |
+| configure | Free Software Foundation, Inc. | Generado | FSFUL (cabecera) |
+| install-sh | 1991 Massachusetts Institute of Technology | De terceros | Aviso de permiso del M.I.T. (cabecera); la coincidencia SPDX HPND-sell-variant es aproximada |
+| aclocal.m4 y los demás archivos (packetbl.h, directresolv.h, packetbl_getstat.c, AUTHORS, ...) | NOASSERTION (aclocal.m4 contiene la macro ACX_PTHREAD y no indica titular) | Heredados | Sin cabecera: licencia no determinada |
 
-## Original and Tlania work
+## Original y trabajo de Tlania
 
-- Original: packetbl.c and pbl_core.c: "either version 2 of the License, or (at your option) any later version" (GPL-2.0-or-later). COPYING is GPLv2; LICENSE is GPLv3 text kept from Issabel; NOTICE declares GPL-2.0-or-later. Autoconf support files carry their own notices (config.guess, config.sub: GPL-2.0-or-later with the Autoconf exception; configure: FSFUL; install-sh: M.I.T. permission notice; aclocal.m4: none).
-- Tlania modifications: Build fixes and hardening of packetbl.c and pbl_core.c (first modification 2026-11-16 per the file headers), the Tlania nftables integration (tlania/), systemd unit, tests, Debian packaging, CI and documentation, committed by Evert Daniel Romero Garrido.
+- **Original:** packetbl.c y pbl_core.c: «either version 2 of the License, or (at your option) any later version» (GPL-2.0-or-later). COPYING es la GPLv2; LICENSE es el texto de la GPLv3 conservado de Issabel; `NOTICE` declara GPL-2.0-or-later. Los archivos de soporte de Autoconf llevan sus propios avisos (config.guess, config.sub: GPL-2.0-or-later con la excepción de Autoconf; configure: FSFUL; install-sh: aviso de permiso del M.I.T.; aclocal.m4: ninguno).
+- **Modificaciones de Tlania:** correcciones de compilación y endurecimiento de packetbl.c y pbl_core.c (primera modificación 2026-11-16 según las cabeceras de los archivos), la integración de Tlania con nftables (tlania/), unidad de systemd, pruebas, empaquetado de Debian, CI y documentación, confirmados por Evert Daniel Romero Garrido.
+- Los avisos de copyright, los autores, los titulares y los avisos de licencia originales se conservan sin cambios; no se quitó ni se reemplazó ninguno.
+- El crédito de Tlania se añade solo para modificaciones verificadas o archivos originales, nunca para código heredado.
+- El texto de la cabecera de cada archivo determina su licencia; las etiquetas de `LICENSE`, `NOTICE`, `README.md` y `debian/copyright` no la sustituyen.
+- Los componentes de terceros conservan sus propios titulares y licencias (ver `THIRD_PARTY.md`).
 
-## Pending
+## Archivos sin licencia determinada
 
-- Files without a license header are mapped in `REUSE.toml` to `LicenseRef-Tlania-Unresolved` (license not
-  determined, no license granted by the placeholder). Incident register: `tlania-distro/reports/license-audit/unresolved-licenses.csv` (UL-011).
-- Logo and art under `docs/images/` have no documented license or author (media incident MED-01).
+Los archivos sin cabecera de licencia se asignan en `REUSE.toml` a `LicenseRef-Tlania-Unresolved`:
+la licencia no está determinada y ese marcador no concede ninguna licencia. El registro de casos
+pendientes está en `reports/license-audit/unresolved-licenses.csv`, en el repositorio
+[tlania-distro](https://github.com/tlaniapbx/tlania-distro).
+
+El logotipo y el arte de `docs/images/` no tienen licencia ni autor documentados: el titular
+declarado es Evert Daniel Romero Garrido y la licencia no está determinada.
+
+La distribución Tlania deriva de Issabel (Issabel Foundation and contributors), que a su vez deriva
+de Elastix (PaloSanto Solutions S.A.); issabelPBX deriva de FreePBX 2.x. El linaje se conserva en
+`NOTICE`. El nombre y el logotipo de Tlania, como marca, no están licenciados por la concesión de
+derechos de autor.
