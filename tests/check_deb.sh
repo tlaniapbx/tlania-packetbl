@@ -3,13 +3,13 @@
 #
 # SPDX-FileCopyrightText: 2026 Evert Daniel Romero Garrido <tlaniapbx@gmail.com>
 # SPDX-License-Identifier: GPL-3.0-or-later
-# shellcheck disable=SC2016,SC2034  # check() evaluates its condition text later, in eval (variables are read there)
-# Packaging checks of tlania-packetbl (port of check_spec.sh, T15.4e): the built .deb read
-# with dpkg-deb (control fields, contents, conffiles, maintainer scripts, hardening; no spec
-# parsing) plus static checks of the unit, the options file, the fail2ban files and the
-# build files.
-# Packages: $TLANIA_DEB_DIR (exported by .github/ci/deb13.sh). Fails, never skips, when unset.
-# Needs: dpkg-dev, shellcheck, binutils (readelf/nm).
+# shellcheck disable=SC2016,SC2034  # check() evalúa el texto de su condición más tarde, con eval (ahí se leen las variables)
+# Verificaciones de empaquetado de tlania-packetbl (adaptación de check_spec.sh): el .deb construido leído
+# con dpkg-deb (campos de control, contenido, conffiles, scripts de mantenedor, endurecimiento; sin
+# analizar el spec) más comprobaciones estáticas de la unidad, el archivo de opciones, los archivos de fail2ban y los
+# archivos de construcción.
+# Paquetes: $TLANIA_DEB_DIR (exportado por .github/ci/deb13.sh). Falla, nunca omite, cuando no está definido.
+# Requiere: dpkg-dev, shellcheck, binutils (readelf/nm).
 set -u
 top=$(cd "$(dirname "$0")/.." && pwd)
 cd "$top" || exit 1
@@ -20,7 +20,7 @@ bad() { fail=$((fail + 1)); echo "FAIL: $*"; }
 check() { if eval "$2" >/dev/null 2>&1; then ok "$1"; else bad "$1"; fi; }
 finish() { echo "tests: pass=$pass fail=$fail"; [ "$fail" -eq 0 ]; exit $?; }
 
-# --- build files (S2, D2) ---
+# --- archivos de construcción ---
 check "no libpool in the build or the code" '! grep -Eq "libpool|pool_new|pool_free|pool_t" configure.in configure Makefile.in packetbl.c pbl_core.c'
 check "configure.in finds libnetfilter_queue and ldns with pkg-config" 'grep -q pkg-config configure.in && grep -q libnetfilter_queue configure.in && grep -q ldns configure.in'
 check "configure regenerated from configure.in" 'grep -q PBL_PKG configure.in && grep -q NFQ_CFLAGS configure && grep -q LDNS_LIBS configure'
@@ -33,7 +33,7 @@ check "debian/rules: configure --with-cache --with-stats" 'grep -q -- "--with-ca
 check "debian/rules: make check in dh_auto_test (old %check)" 'sed -n "/^override_dh_auto_test:/,/^endif/p" debian/rules | grep -q "MAKE) check"'
 check "make check does not run the .deb checks" '! grep -v "^#" tests/Makefile | grep -q check_deb'
 
-# --- systemd unit and options file ---
+# --- unidad de systemd y archivo de opciones ---
 check "Type=simple with -F (foreground)" 'grep -qx "Type=simple" $UNIT && grep -q "^ExecStart=/usr/bin/packetbl -F " $UNIT'
 check "RuntimeDirectory=packetbl" 'grep -qx "RuntimeDirectory=packetbl" $UNIT'
 check "After=tlania-firewall.service network-online.target" 'grep -q "^After=.*tlania-firewall.service" $UNIT && grep -q "^After=.*network-online.target" $UNIT'
@@ -44,12 +44,12 @@ check "EnvironmentFile=-/etc/default/packetbl" 'grep -qx "EnvironmentFile=-/etc/
 check "no /etc/sysconfig path in the unit" '! grep -q /etc/sysconfig $UNIT'
 check "ExecStart takes OPTIONS from the options file" 'grep -q "^ExecStart=/usr/bin/packetbl -F \$OPTIONS\$" $UNIT && grep -q "^OPTIONS=" packetbl.sysconfig'
 
-# --- stats socket and C fixes (S4) ---
+# --- socket de estadísticas y correcciones en C ---
 check "stats socket in /run/packetbl" 'grep -q "\"/run/packetbl/packetbl.sock\"" packetbl.h'
 check "no /tmp socket" '! grep -q /tmp/ packetbl.h packetbl.c packetbl_getstat.c'
 check "-F option implemented and documented" 'grep -q "case .F.:" packetbl.c && grep -q -- -F README.md'
 
-# --- fail2ban (S3, D3) and RBL off by default (T3.7, D12) ---
+# --- fail2ban y RBL desactivado de forma predeterminada ---
 check "no iptables actions shipped" '! grep -rqi iptables tlania/ $UNIT debian/'
 check "drop-in appends tlaniarbl to the known asterisk action" 'grep -qx "\[asterisk\]" tlania/jail-packetbl.conf && grep -Fqx "action = %(known/action)s" tlania/jail-packetbl.conf && grep -qx "  *tlaniarbl" tlania/jail-packetbl.conf'
 check "drop-in does not replace the security jail settings" '! grep -Eq "^(banaction|enabled|logpath|maxretry|bantime)" tlania/jail-packetbl.conf'
@@ -60,7 +60,7 @@ check "RBL reporting off by default (empty url)" 'grep -qx "url =" tlania/tlania
 check "no Issabel RBL in shipped configuration" '! grep -rqi "issabel\.guru" etc/ config tlania/ packetbl.sysconfig'
 check "TLS certificates verified" '! grep -q "no-check-certificate\|--insecure\| -k " tlania/tlaniarbl.conf tlania/packetbl-rbl-report'
 
-# --- the built package ---
+# --- el paquete construido ---
 P=tlania-packetbl
 [ -n "${TLANIA_DEB_DIR:-}" ] || { bad "TLANIA_DEB_DIR names the directory of the built packages"; finish; }
 ver=$(dpkg-parsechangelog -l debian/changelog -S Version 2>/dev/null)
@@ -76,7 +76,7 @@ field() { dpkg-deb -f "$deb" "$1"; }
 dep=$(field Depends)
 deps() { tr ',' '\n' <<<"$dep" | sed 's/^ *//; s/ .*//'; }
 
-# control fields (D24, R2, R3, R1)
+# campos de control
 check "version continues the RPM line (1.0-8 -> 1.0.9 or later)" 'dpkg --compare-versions "$ver" ge 1.0.9'
 check "changelog distribution trixie" '[ "$(dpkg-parsechangelog -l debian/changelog -S Distribution)" = trixie ]'
 check "source format 3.0 (native)" '[ "$(cat debian/source/format)" = "3.0 (native)" ]'
@@ -88,7 +88,7 @@ check "Depends tlania-security at its first .deb version" 'grep -q "tlania-secur
 check "R3: no Provides/Replaces/Breaks/Conflicts" '[ -z "$(for f in Provides Replaces Breaks Conflicts; do field $f; done)" ]'
 check "R3: no relation names issabel or elastix" '! { field Depends; field Recommends; field Suggests; } | grep -qiE "issabel|elastix"'
 
-# contents and conffiles
+# contenido y conffiles
 for f in /usr/bin/packetbl /usr/bin/packetbl_getstat /usr/libexec/packetbl-rbl-report; do
     check "$f shipped 0755" '[ "$(mode $f)" = "-rwxr-xr-x" ]'
 done
@@ -102,7 +102,7 @@ check "shipped packetbl.conf has no active DNSBL" '! grep -Eq "^[[:space:]]*(bla
 check "R9: nothing under /usr/local, /tftpboot or /etc/init.d" '! awk "{print \$3}" "$T/list" | grep -qE "^/(usr/local|tftpboot|etc/init\.d)(/|$)"'
 check "every file root:root in the archive (R7)" '! awk "\$2 != \"root/root\"" "$T/list" | grep -q .'
 
-# maintainer scripts (R4, R6, R8)
+# scripts de mantenedor
 for s in postinst prerm postrm; do
     [ -f "$T/ctl/$s" ] || continue
     check "$s: shellcheck -s sh clean" 'shellcheck -s sh "$T/ctl/$s"'
@@ -114,7 +114,7 @@ check "postinst: fail2ban reloaded through deb-systemd-invoke" 'grep -q "deb-sys
 check "postrm: fail2ban reloaded on remove, guarded (R4)" 'grep -q "command -v deb-systemd-invoke" "$T/ctl/postrm"'
 check "no hand-written systemctl enable (R8)" '! grep -q "systemctl enable" "$T/ctl/postinst"'
 
-# hardening (dpkg-buildflags hardening=+all) and x86-64 baseline (D22)
+# endurecimiento (dpkg-buildflags hardening=+all) y línea base x86-64
 for b in /usr/bin/packetbl /usr/bin/packetbl_getstat; do
     check "$b: PIE" 'readelf -h "$T/root$b" | grep -q "Type:.*DYN"'
     check "$b: full RELRO (BIND_NOW)" 'readelf -d "$T/root$b" | grep -Eq "BIND_NOW|FLAGS_1.*NOW"'

@@ -41,7 +41,7 @@ fi
 
 [[ $count =~ ^[0-9]{1,9}$ ]] || die "invalid failure count"
 
-# Informe apagado (Tlania T3.7): sin RBL configurado no hay ninguna petición
+# Informe apagado: sin RBL configurado no hay ninguna petición
 [ -n "$url" ] || exit 0
 
 [[ $url =~ ^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?(/[A-Za-z0-9._~/-]*)?$ ]] || die "invalid URL (https only)"
