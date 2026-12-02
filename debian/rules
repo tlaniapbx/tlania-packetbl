@@ -1,10 +1,10 @@
 #!/usr/bin/make -f
-# tlania-packetbl: autotools C program (configure is shipped, not regenerated). With one
-# binary package "make install" (dh_auto_install) writes /usr/bin/packetbl,
-# /usr/bin/packetbl_getstat and /etc/packetbl/packetbl.conf straight into debian/tlania-packetbl.
+# tlania-packetbl: programa en C con autotools (configure se entrega, no se regenera). Con un solo
+# paquete binario, "make install" (dh_auto_install) escribe /usr/bin/packetbl,
+# /usr/bin/packetbl_getstat y /etc/packetbl/packetbl.conf directamente en debian/tlania-packetbl.
 
 export DEB_BUILD_MAINT_OPTIONS = hardening=+all
-# Debian amd64 baseline (x86-64-v1, D22): no CPU-specific code
+# Línea base de Debian amd64 (x86-64-v1): sin código específico de CPU
 export DEB_CFLAGS_MAINT_STRIP = -march=native -mtune=native
 
 include /usr/share/dpkg/buildflags.mk
@@ -14,13 +14,13 @@ PKG := debian/tlania-packetbl
 %:
 	dh $@
 
-# Makefile.in compiles pbl_core.c and packetbl_getstat.c without CPPFLAGS: the hardening
-# defines (_FORTIFY_SOURCE) go through CFLAGS as well
+# El Makefile.in compila pbl_core.c y packetbl_getstat.c sin CPPFLAGS: las definiciones de
+# endurecimiento (_FORTIFY_SOURCE) también pasan por CFLAGS
 override_dh_auto_configure:
 	dh_auto_configure -- --with-cache --with-stats CFLAGS="$(CFLAGS) $(CPPFLAGS)"
 
-# "make check" of the old %check: core unit tests, nft and script checks
-# (tests/check_deb.sh reads the built .deb and runs in CI after the build)
+# "make check" del antiguo %check: pruebas unitarias del núcleo, verificaciones de nft y de scripts
+# (tests/check_deb.sh lee el .deb construido y se ejecuta en CI después de la construcción)
 override_dh_auto_test:
 ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS)))
 	$(MAKE) check
@@ -30,13 +30,13 @@ override_dh_auto_clean:
 	[ ! -f Makefile ] || $(MAKE) distclean
 	rm -rf bin
 
-# renames a .install line cannot do (compat 13 without dh-exec)
+# renombrados que una línea de .install no puede hacer (compat 13 sin dh-exec)
 execute_after_dh_install:
 	install -D -m 0644 packetbl.sysconfig $(PKG)/etc/default/packetbl
 	install -D -m 0644 tlania/jail-packetbl.conf $(PKG)/etc/fail2ban/jail.d/packetbl.conf
-	# the chain file is read with "nft -f" by the unit: no interpreter line, not executable
+	# la unidad lee el archivo de la cadena con "nft -f": sin línea de intérprete, no ejecutable
 	sed -i '1{/^#!/d}' $(PKG)/usr/share/packetbl/packetbl.nft
 
-# configure and install-sh are shipped: do not regenerate them (dh_autoreconf would remove the
-# committed files on clean)
+# configure e install-sh se entregan: no se regeneran (dh_autoreconf eliminaría los
+# archivos confirmados al limpiar)
 override_dh_autoreconf:

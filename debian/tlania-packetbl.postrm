@@ -1,8 +1,8 @@
 #!/bin/sh
-# postrm of tlania-packetbl (R4, D40). remove: fail2ban reloads so that it drops the
-# tlaniarbl action (the conffiles stay until purge, but the action file is gone only on
-# purge; reloading on remove matches the RPM %postun). Nothing else is assumed installed
-# here (R4).
+# postrm de tlania-packetbl. remove: fail2ban se recarga para que descarte la
+# acción tlaniarbl (los conffiles permanecen hasta purge, pero el archivo de la acción desaparece solo en
+# purge; recargar en remove equivale al %postun de RPM). No se supone que nada más esté instalado
+# aquí.
 set -e
 
 case "$1" in

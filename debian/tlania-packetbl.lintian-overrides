@@ -1,4 +1,4 @@
-# packetbl and packetbl_getstat are upstream PacketBL programs without manual pages; their
-# options are documented in README.md (/usr/share/doc/tlania-packetbl) and "packetbl -h".
+# packetbl y packetbl_getstat son programas originales de PacketBL sin páginas de manual; sus
+# opciones están documentadas en README.md (/usr/share/doc/tlania-packetbl) y en "packetbl -h".
 no-manual-page [usr/bin/packetbl]
 no-manual-page [usr/bin/packetbl_getstat]

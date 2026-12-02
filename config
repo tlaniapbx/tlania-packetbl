@@ -1,9 +1,9 @@
 <host>
-    # blacklistbl/whitelistbl domain (none by default; example:)
+    # dominio blacklistbl/whitelistbl (ninguno de forma predeterminada; ejemplo:)
     #blacklistbl   zen.spamhaus.org
         
-    # whitelist/blacklist cidr
-    blacklist    4.87.4.4  # this IP is a example
+    # lista blanca/lista negra por CIDR
+    blacklist    4.87.4.4  # esta IP es un ejemplo
     whitelist    192.168.0.0/16
     whitelist    169.254.0.0/16
     whitelist    172.16.0.0/12

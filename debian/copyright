@@ -2,7 +2,7 @@ Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: tlania-packetbl
 Upstream-Contact: Evert Daniel Romero Garrido <tlaniapbx@gmail.com>
 Source: https://github.com/tlaniapbx/tlania-packetbl
-Comment: Generated from LICENSE, NOTICE and THIRD_PARTY.md of the repository (R10).
+Comment: Generado a partir de LICENSE, NOTICE y THIRD_PARTY.md del repositorio.
  License of the component: GPL-2.0-or-later. COPYING holds
  the GPL version 2 text of PacketBL; LICENSE is the GPL version 3 text kept from
  the Issabel Foundation. Nothing was relicensed: every file keeps its original license and
@@ -32,9 +32,9 @@ License: GPL-2.0-or-later with Autoconf exception
  .
  On Debian systems, the complete text of the GNU General Public License
  version 2 can be found in /usr/share/common-licenses/GPL-2.
-Comment: aclocal.m4 states no license of its own; it holds the ACX_PTHREAD macro
- of the GNU Autoconf Macro Archive and is listed with the Autoconf support files
- in THIRD_PARTY.md.
+Comment: aclocal.m4 no declara una licencia propia; contiene la macro ACX_PTHREAD
+ del GNU Autoconf Macro Archive y figura junto con los archivos de soporte de Autoconf
+ en THIRD_PARTY.md.
 
 Files: configure
 Copyright: 1992-1996, 1998-2017, 2020-2026 Free Software Foundation, Inc.

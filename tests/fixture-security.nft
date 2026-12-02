@@ -2,7 +2,7 @@
 #
 # SPDX-FileCopyrightText: 2026 Evert Daniel Romero Garrido <tlaniapbx@gmail.com>
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Tabla mínima del firewall de Tlania (tlania-security fwconfig, contrato D2),
+# Tabla mínima del firewall de Tlania (tlania-security fwconfig, contrato compartido),
 # usada para verificar que packetbl.nft se carga junto a ella y la deja sin cambios.
 add table inet tlania
 add set inet tlania whitelist_v4 { type ipv4_addr; flags interval; auto-merge; }

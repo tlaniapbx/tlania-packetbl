@@ -1,8 +1,8 @@
 #!/bin/sh
-# postinst of tlania-packetbl (R4, R6, R8). The unit is enabled, started and restarted by
-# dh_installsystemd. fail2ban (another package) reloads to pick up jail.d/packetbl.conf
-# and action.d/tlaniarbl.conf; deb-systemd-invoke respects policy-rc.d and does nothing
-# when fail2ban is not running. No file of another package is edited.
+# postinst de tlania-packetbl. dh_installsystemd habilita, inicia y reinicia la unidad.
+# fail2ban (otro paquete) se recarga para tomar jail.d/packetbl.conf
+# y action.d/tlaniarbl.conf; deb-systemd-invoke respeta policy-rc.d y no hace nada
+# cuando fail2ban no está en ejecución. No se edita ningún archivo de otro paquete.
 set -e
 
 case "$1" in

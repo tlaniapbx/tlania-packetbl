@@ -27,7 +27,7 @@ chmod 755 "$stub/curl"
 
 run() { PATH="$stub:$PATH" bash "$REPORT" "$@" 2>/dev/null; }
 
-# Tlania T3.7: sin URL (el valor por defecto de la acción) no se informa nada
+# sin URL (el valor por defecto de la acción) no se informa nada
 for noarg in '' 'none'; do
     if [ "$noarg" = none ]; then out=$(run 203.0.113.7 5); else out=$(run 203.0.113.7 5 ''); fi
     [ $? -eq 0 ] && [ -z "$out" ] && ok "reporting off without a URL ($noarg)" || ko "reporting off without a URL ($noarg)"
