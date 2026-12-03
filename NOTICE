@@ -4,7 +4,7 @@ Copyright (C) 2026 Evert Daniel Romero Garrido (modernization and Tlania distrib
 Este componente forma parte de Tlania, que deriva de Issabel,
 Copyright (C) Issabel Foundation and contributors.
 Issabel deriva de Elastix, Copyright (C) PaloSanto Solutions S.A.
-Este componente empaqueta PacketBL, Copyright (C) 2004 Russell Miller y colaboradores.
+This component packages PacketBL, Copyright (C) 2004 Russell Miller and contributors.
 
 Tlania se distribuye con paquetes de Debian 13. Tlania no es Debian ni está respaldada por el
 proyecto Debian.
