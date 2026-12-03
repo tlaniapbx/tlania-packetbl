@@ -51,6 +51,7 @@ path = [
   ".github/ci/deps",
   ".github/ci/noinstall",
   ".github/workflows/deb13.yml",
+  ".gitignore",
   ".gitleaks.toml",
   "AUTHORS",
   "CONTRIBUTING.md",
