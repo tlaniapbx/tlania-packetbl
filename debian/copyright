@@ -7,6 +7,9 @@ Comment: Generado a partir de LICENSE, NOTICE y THIRD_PARTY.md del repositorio.
  the GPL version 2 text of PacketBL; LICENSE is the GPL version 3 text kept from
  the Issabel Foundation. Nothing was relicensed: every file keeps its original license and
  copyright header.
+ Los archivos heredados sin aviso propio (por ejemplo packetbl.h y packetbl_getstat.c)
+ son GPL-3.0-only por la decisión D-I del propietario; los binarios que los incluyen se
+ distribuyen bajo la GPL versión 3.
  Tlania se distribuye con paquetes de Debian 13. Tlania no es Debian ni está respaldada por el
  proyecto Debian.
 
@@ -18,6 +21,18 @@ Copyright: 2026 Evert Daniel Romero Garrido
 License: GPL-2.0-or-later
  On Debian systems, the complete text of the GNU General Public License
  version 2 can be found in /usr/share/common-licenses/GPL-2.
+
+Files: AUTHORS ChangeLog Makefile.in README.md config config.h.in configure.in
+ directresolv.h etc/packetbl.conf examples/packetbl.conf packetbl.h packetbl.service
+ packetbl.sysconfig packetbl_getstat.c tlania/tlaniarbl.conf
+Copyright: Issabel Foundation and contributors
+           2026 Evert Daniel Romero Garrido <tlaniapbx@gmail.com>
+License: GPL-3.0-only
+ On Debian systems, the complete text of the GNU General Public License
+ version 3 can be found in /usr/share/common-licenses/GPL-3.
+Comment: Archivos heredados de IssabelFoundation/packetbl sin aviso propio; llevan la
+ licencia del LICENSE de ese repositorio (texto de la GPL versión 3, sin declaración
+ «or later»), según la decisión D-I del propietario (UL-058, 2026-12-04).
 
 Files: config.guess config.sub aclocal.m4
 Copyright: 1992-2001 Free Software Foundation, Inc. (config.guess, config.sub;
