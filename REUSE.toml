@@ -38,22 +38,7 @@ SPDX-License-Identifier = "HPND-sell-variant"
 # files without header or tag: license not determined; holder not asserted per file (see COPYRIGHT.md, incident register unresolved-licenses.csv)
 [[annotations]]
 path = [
-  "AUTHORS",
-  "ChangeLog",
-  "Makefile.in",
-  "README.md",
   "aclocal.m4",
-  "config",
-  "config.h.in",
-  "configure.in",
-  "directresolv.h",
-  "etc/packetbl.conf",
-  "examples/packetbl.conf",
-  "packetbl.h",
-  "packetbl.service",
-  "packetbl.sysconfig",
-  "packetbl_getstat.c",
-  "tlania/tlaniarbl.conf",
 ]
 precedence = "closest"
 SPDX-FileCopyrightText = "NOASSERTION"
@@ -101,3 +86,38 @@ path = [
 precedence = "closest"
 SPDX-FileCopyrightText = "2026 Evert Daniel Romero Garrido <tlaniapbx@gmail.com>"
 SPDX-License-Identifier = "CC-BY-SA-4.0"
+
+# --- UL-058, decisión del propietario D-I (2026-12-04): archivos heredados de IssabelFoundation/packetbl
+# (master, 38632ec) sin aviso propio. Llevan la licencia del LICENSE del origen: el texto de la GPL versión 3,
+# sin declaración «or later» (GPL-3.0-only), coherente con las cabeceras GPL-2.0-or-later de packetbl.c y
+# pbl_core.c. Titular del origen; AUTHORS es idéntico al del origen, los demás tienen cambios de Tlania.
+# aclocal.m4 (macro de terceros) queda fuera. Registro: tlania-distro docs/legal/LICENSE-POLICY.md, sección 6.
+[[annotations]]
+path = "AUTHORS"
+precedence = "closest"
+SPDX-FileCopyrightText = "Issabel Foundation and contributors"
+SPDX-License-Identifier = "GPL-3.0-only"
+
+[[annotations]]
+path = [
+  "ChangeLog",
+  "Makefile.in",
+  "README.md",
+  "config",
+  "config.h.in",
+  "configure.in",
+  "directresolv.h",
+  "etc/packetbl.conf",
+  "examples/packetbl.conf",
+  "packetbl.h",
+  "packetbl.service",
+  "packetbl.sysconfig",
+  "packetbl_getstat.c",
+  "tlania/tlaniarbl.conf",
+]
+precedence = "closest"
+SPDX-FileCopyrightText = [
+  "Issabel Foundation and contributors",
+  "2026 Evert Daniel Romero Garrido <tlaniapbx@gmail.com>",
+]
+SPDX-License-Identifier = "GPL-3.0-only"

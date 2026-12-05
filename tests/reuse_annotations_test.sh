@@ -12,7 +12,8 @@
 #      («... Foundation and contributors») es GPL-2.0-or-later;
 #   4. D-B: los archivos del empaquetado Debian llevan la licencia del repositorio y el titular de Tlania (solo donde
 #      D-B se aplicó a debian/);
-#   5. cada identificador de REUSE.toml tiene su texto en LICENSES/.
+#   5. cada identificador de REUSE.toml tiene su texto en LICENSES/;
+#   6. D-I: los archivos heredados sin aviso llevan la licencia del LICENSE del origen (GPL-3.0-only).
 cd "$(dirname "$0")/.." || exit 1
 command -v python3 >/dev/null || { echo "SKIP: python3 not found"; exit 0; }
 
@@ -31,22 +32,7 @@ UPSTREAM = "Is" + "sabel Foundation and contributors"  # el nombre se arma para 
 TLANIA = "Evert Daniel Romero Garrido <tlaniapbx@gmail.com>"
 # archivos que siguen sin licencia decidible y el motivo
 REMAINING = {
-    "AUTHORS": "heredado; el origen no tiene la concesión «GPLv2 or Later» en su README (fuera de D-A/D-C)",
-    "ChangeLog": "heredado; el origen no tiene la concesión «GPLv2 or Later» en su README (fuera de D-A/D-C)",
-    "Makefile.in": "heredado; el origen no tiene la concesión «GPLv2 or Later» en su README (fuera de D-A/D-C)",
-    "README.md": "heredado; el origen no tiene la concesión «GPLv2 or Later» en su README (fuera de D-A/D-C)",
-    "aclocal.m4": "heredado; el origen no tiene la concesión «GPLv2 or Later» en su README (fuera de D-A/D-C)",
-    "config": "heredado; el origen no tiene la concesión «GPLv2 or Later» en su README (fuera de D-A/D-C)",
-    "config.h.in": "heredado; el origen no tiene la concesión «GPLv2 or Later» en su README (fuera de D-A/D-C)",
-    "configure.in": "heredado; el origen no tiene la concesión «GPLv2 or Later» en su README (fuera de D-A/D-C)",
-    "directresolv.h": "heredado; el origen no tiene la concesión «GPLv2 or Later» en su README (fuera de D-A/D-C)",
-    "etc/packetbl.conf": "heredado; el origen no tiene la concesión «GPLv2 or Later» en su README (fuera de D-A/D-C)",
-    "examples/packetbl.conf": "heredado; el origen no tiene la concesión «GPLv2 or Later» en su README (fuera de D-A/D-C)",
-    "packetbl.h": "heredado; el origen no tiene la concesión «GPLv2 or Later» en su README (fuera de D-A/D-C)",
-    "packetbl.service": "heredado; el origen no tiene la concesión «GPLv2 or Later» en su README (fuera de D-A/D-C)",
-    "packetbl.sysconfig": "heredado; el origen no tiene la concesión «GPLv2 or Later» en su README (fuera de D-A/D-C)",
-    "packetbl_getstat.c": "heredado; el origen no tiene la concesión «GPLv2 or Later» en su README (fuera de D-A/D-C)",
-    "tlania/tlaniarbl.conf": "heredado; el origen no tiene la concesión «GPLv2 or Later» en su README (fuera de D-A/D-C)",
+    "aclocal.m4": "tercero: macro ACX_PTHREAD del GNU Autoconf Macro Archive sin licencia propia en el archivo (fuera de D-I)",
 }
 
 files = subprocess.run(["git", "ls-files", "-z"], capture_output=True, check=True).stdout.decode().split("\0")
@@ -108,6 +94,22 @@ if REPO_LICENSE:
     bad = [f for f in deb if resolved(f)[0] != REPO_LICENSE or not any(TLANIA in c for c in resolved(f)[1])]
     check(f"D-B: {len(deb)} Debian packaging files resolve to {REPO_LICENSE} held by Tlania", deb and not bad,
           [f"{f}: {resolved(f)}" for f in bad])
+
+# D-I: archivos heredados de IssabelFoundation/packetbl (master, 38632ec) sin aviso propio -> licencia del LICENSE
+# del origen (texto de la GPL versión 3, sin cláusula «or later»): GPL-3.0-only con el titular del origen, y además
+# el de Tlania cuando el archivo difiere del origen.
+DI = ["AUTHORS", "ChangeLog", "Makefile.in", "README.md", "config", "config.h.in", "configure.in",
+      "directresolv.h", "etc/packetbl.conf", "examples/packetbl.conf", "packetbl.h", "packetbl.service",
+      "packetbl.sysconfig", "packetbl_getstat.c", "tlania/tlaniarbl.conf"]
+IDENTICAL = {"AUTHORS"}
+bad = [f"{f}: {resolved(f)}" for f in DI if resolved(f)[0] != "GPL-3.0-only"
+       or not any(UPSTREAM in c for c in resolved(f)[1])
+       or (f not in IDENTICAL) != any(TLANIA in c for c in resolved(f)[1])]
+check(f"D-I: {len(DI)} inherited files resolve to GPL-3.0-only held by the upstream (and Tlania when modified)",
+      not bad, bad)
+dc = open("debian/copyright", encoding="utf-8").read()
+m = re.search(r"^Files: AUTHORS ChangeLog Makefile\.in .*\n(?:[ A-Z].*\n)*?License: (\S+)", dc, re.M)
+check("D-I: debian/copyright gives the inherited files GPL-3.0-only", bool(m) and m.group(1) == "GPL-3.0-only")
 
 ids = set()
 for rxs, l, c in rules:
