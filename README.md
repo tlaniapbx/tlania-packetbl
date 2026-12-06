@@ -1,5 +1,8 @@
 <p align="center">
-  <img src="docs/images/tlania-logo.webp" alt="Logotipo oficial de Tlania: Tania junto al emblema de la T, la pirámide y la serpiente emplumada" width="360">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/logo-horizontal-fondo-oscuro-640.png">
+    <img src="docs/images/logo-horizontal-640.png" alt="Logotipo de Tlania PBX: emblema de la T con greca y el nombre TLANIA PBX" width="420">
+  </picture>
 </p>
 
 <h1 align="center">PacketBL de Tlania</h1>
@@ -16,7 +19,7 @@
 > bienvenidos.
 
 <p align="center">
-  <img src="docs/images/cenefa-greca-escalonada-01.webp" alt="" width="820">
+  <img src="docs/images/greca_escalonada_piramide.png" alt="" width="820">
 </p>
 
 ## ¿Qué es?
@@ -75,6 +78,20 @@ instalador y su manual ([tlania-distro](https://github.com/tlaniapbx/tlania-dist
 (`-F` lo mantiene en primer plano).
 **Para desarrolladores:** la guía para contribuir está en [CONTRIBUTING.md](CONTRIBUTING.md).
 
+## Sobre este repositorio
+
+Este repositorio contiene el demonio en C (`packetbl.c`, `pbl_core.c`, `packetbl_getstat.c`), el sistema de
+compilación (`configure.in`, `Makefile.in`), la configuración de ejemplo (`etc/`, `examples/`), la integración con
+Tlania (`tlania/`: reglas de nftables, jail del bloqueo de accesos e informe a la lista negra), la unidad de systemd
+(`packetbl.service`), `debian/` y `tests/`.
+
+Produce un único paquete Debian, `tlania-packetbl` (`Architecture: amd64`).
+
+Las pruebas están en `tests/`: `make -C tests check` compila y ejecuta `test_core` y revisa las reglas y los scripts; la
+`tests/check_deb.sh` revisa el `.deb` ya construido y corre en la integración continua (`.github/ci/deb13.sh`, Debian 13).
+
+Si encuentra un problema, repórtelo en los Issues de [github.com/tlaniapbx/tlania-packetbl](https://github.com/tlaniapbx/tlania-packetbl/issues).
+
 ## Licencia
 
 GPLv2 o posterior, según las cabeceras de `packetbl.c` y `pbl_core.c` (ver `COPYING`, `LICENSE` —texto GPLv3 heredado de Issabel Foundation—, `NOTICE` y `COPYRIGHT.md`). Los componentes de terceros incluidos
@@ -96,8 +113,3 @@ Este repositorio conserva las licencias y los avisos de copyright del software o
 
 Tlania es desarrollada por **Evert Daniel Romero Garrido**
 ([tlaniapbx@gmail.com](mailto:tlaniapbx@gmail.com)).
-
-Para agilizar su construcción, el proyecto se apoyó en **Claude Opus 5.5** a través de
-**Claude Code**, como asistente en: la actualización del código, la adaptación a la plataforma
-actual, el empaquetado, las pruebas automáticas, la revisión de seguridad, el instalador, la
-migración desde Issabel 5 y la documentación.
