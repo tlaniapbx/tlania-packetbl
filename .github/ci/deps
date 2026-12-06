@@ -1,2 +1,2 @@
-shellcheck      # tests/check_deb.sh (maintainer scripts of the .deb)
-binutils        # tests/check_deb.sh (readelf/nm on packetbl)
+shellcheck      # tests/check_deb.sh (scripts del mantenedor del .deb)
+binutils        # tests/check_deb.sh (readelf/nm sobre packetbl)
