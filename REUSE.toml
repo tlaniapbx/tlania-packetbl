@@ -35,16 +35,19 @@ SPDX-FileCopyrightText = "1991 Massachusetts Institute of Technology"
 SPDX-License-Identifier = "HPND-sell-variant"
 
 # media: logo and art have no documented license or author (media incident MED-01)
+# files without header or tag: license not determined; holder not asserted per file (see COPYRIGHT.md, incident register unresolved-licenses.csv)
 [[annotations]]
 path = [
-  "docs/images/cenefa-greca-escalonada-01.webp",
-  "docs/images/tlania-logo.webp",
+  "aclocal.m4",
 ]
 precedence = "closest"
 SPDX-FileCopyrightText = "NOASSERTION"
 SPDX-License-Identifier = "LicenseRef-Tlania-Unresolved"
 
-# files without header or tag: license not determined; holder not asserted per file (see COPYRIGHT.md, incident register unresolved-licenses.csv)
+# --- UL-058, decisión del propietario D-B (2026-12-04): historial solo de Tlania. Cada archivo se comparó con
+# todo el historial de IssabelFoundation/packetbl (master, 38632ec) por contenido, ruta, nombre y similitud de
+# texto >= 0.6 sin encontrar contraparte. Licencia del repositorio y titular de Tlania. Registro: tlania-distro
+# docs/legal/LICENSE-POLICY.md, sección 6.
 [[annotations]]
 path = [
   ".github/ci/deb13.sh",
@@ -53,18 +56,10 @@ path = [
   ".github/workflows/deb13.yml",
   ".gitignore",
   ".gitleaks.toml",
-  "AUTHORS",
   "CONTRIBUTING.md",
-  "ChangeLog",
-  "Makefile.in",
   "NOTICE",
-  "README.md",
   "SECURITY.md",
   "THIRD_PARTY.md",
-  "aclocal.m4",
-  "config",
-  "config.h.in",
-  "configure.in",
   "debian/changelog",
   "debian/control",
   "debian/copyright",
@@ -75,6 +70,43 @@ path = [
   "debian/tlania-packetbl.lintian-overrides",
   "debian/tlania-packetbl.postinst",
   "debian/tlania-packetbl.postrm",
+  "tests/no_issabel/keep.txt",
+]
+precedence = "closest"
+SPDX-FileCopyrightText = "2026 Evert Daniel Romero Garrido <tlaniapbx@gmail.com>"
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
+# --- UL-058, decisión del propietario D-D (2026-12-04): logotipo y arte de grecas de Tlania (MED-01). Registro:
+# tlania-distro docs/legal/LICENSE-POLICY.md, sección 6.
+[[annotations]]
+path = [
+  "docs/images/greca_escalonada_piramide.png",
+  "docs/images/logo-horizontal-640.png",
+  "docs/images/logo-horizontal-fondo-oscuro-640.png",
+]
+precedence = "closest"
+SPDX-FileCopyrightText = "2026 Evert Daniel Romero Garrido <tlaniapbx@gmail.com>"
+SPDX-License-Identifier = "CC-BY-SA-4.0"
+
+# --- UL-058, decisión del propietario D-I (2026-12-04): archivos heredados de IssabelFoundation/packetbl
+# (master, 38632ec) sin aviso propio. Llevan la licencia del LICENSE del origen: el texto de la GPL versión 3,
+# sin declaración «or later» (GPL-3.0-only), coherente con las cabeceras GPL-2.0-or-later de packetbl.c y
+# pbl_core.c. Titular del origen; AUTHORS es idéntico al del origen, los demás tienen cambios de Tlania.
+# aclocal.m4 (macro de terceros) queda fuera. Registro: tlania-distro docs/legal/LICENSE-POLICY.md, sección 6.
+[[annotations]]
+path = "AUTHORS"
+precedence = "closest"
+SPDX-FileCopyrightText = "Issabel Foundation and contributors"
+SPDX-License-Identifier = "GPL-3.0-only"
+
+[[annotations]]
+path = [
+  "ChangeLog",
+  "Makefile.in",
+  "README.md",
+  "config",
+  "config.h.in",
+  "configure.in",
   "directresolv.h",
   "etc/packetbl.conf",
   "examples/packetbl.conf",
@@ -82,9 +114,11 @@ path = [
   "packetbl.service",
   "packetbl.sysconfig",
   "packetbl_getstat.c",
-  "tests/no_issabel/keep.txt",
   "tlania/tlaniarbl.conf",
 ]
 precedence = "closest"
-SPDX-FileCopyrightText = "NOASSERTION"
-SPDX-License-Identifier = "LicenseRef-Tlania-Unresolved"
+SPDX-FileCopyrightText = [
+  "Issabel Foundation and contributors",
+  "2026 Evert Daniel Romero Garrido <tlaniapbx@gmail.com>",
+]
+SPDX-License-Identifier = "GPL-3.0-only"
